@@ -1,0 +1,17 @@
+# Local development database for Levacy Billing Intelligence.
+# Not for production use.
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: levacy
+      POSTGRES_USER: postgres
+      POSTGRES_HOST_AUTH_METHOD: trust   # local development only
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - levacy-pg:/var/lib/postgresql/data
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+volumes:
+  levacy-pg:

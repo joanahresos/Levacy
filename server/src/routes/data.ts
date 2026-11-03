@@ -121,7 +121,8 @@ export const dataRoutes = ({ db }: AppDeps) => async (app: FastifyInstance) => {
     const lastSync = (await db.query(`SELECT source, status, finished_at, started_at FROM sync_runs ORDER BY started_at DESC LIMIT 1`)).rows[0] ?? null;
     return {
       filter: p.filter,
-      metrics: computeMetrics(p.matters, p.filter, p.controls),
+      // Count metrics are sent as plain numbers (bigint values would otherwise serialise as cents).
+      metrics: computeMetrics(p.matters, p.filter, p.controls).map((m) => (m.unit === 'COUNT' ? { ...m, value: Number(m.value) } : m)),
       options: {
         attorneys: [...new Set(p.all.map((m) => m.matter.responsibleAttorney).filter(Boolean))].sort(),
         clients: [...new Map(p.all.map((m) => [m.matter.clientId, m.matter.clientName])).entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
@@ -137,10 +138,11 @@ export const dataRoutes = ({ db }: AppDeps) => async (app: FastifyInstance) => {
     const p = await P(req);
     if (metric === 'discrepancies') {
       const ids = new Set(p.matters.map((m) => m.matter.id));
-      return { metric, rows: p.discrepancies.filter((d) => ['DETECTED', 'UNDER_REVIEW', 'APPROVED', 'CORRECTED'].includes(d.status) && d.severity !== 'INFO' && (!d.matterId || ids.has(d.matterId))).map((d) => ({ matterId: d.matterId, matterNumber: d.matterNumber, clientName: '', date: d.firstDetectedAt.slice(0, 10), kind: d.type, description: d.title, amount: 1n, sources: d.evidence, discrepancyId: d.id })) };
+      return { metric, rows: p.discrepancies.filter((d) => ['DETECTED', 'UNDER_REVIEW', 'APPROVED', 'CORRECTED'].includes(d.status) && d.severity !== 'INFO' && (!d.matterId || ids.has(d.matterId))).map((d) => ({ matterId: d.matterId, matterNumber: d.matterNumber, clientName: '', date: d.firstDetectedAt.slice(0, 10), kind: d.type, description: d.title, sources: d.evidence, discrepancyId: d.id })) };
     }
     const metricValue = computeMetrics(p.matters, p.filter, p.controls).find((m) => m.key === metric)!;
     const rows = drilldown(metric, p.matters, p.filter, p.controls);
+    if (metricValue.unit === 'COUNT') return { metric: { ...metricValue, value: Number(metricValue.value) }, rows: rows.map((r) => ({ ...r, amount: undefined })), total: rows.length };
     return { metric: metricValue, rows, total: rows.reduce((a, r) => a + r.amount, 0n) };
   });
 

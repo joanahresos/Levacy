@@ -119,3 +119,20 @@ export function percent(part: Cents, whole: Cents): string | null {
   const a = neg ? -tenths : tenths;
   return `${neg ? '-' : ''}${(a / 10n).toString()}.${(a % 10n).toString()}%`;
 }
+
+/** Parse decimal hours ("1.25") to integer hundredths of an hour, exactly. */
+export function hoursToHundredths(hours: string | number): bigint {
+  const m = /^(-)?(\d+)?(?:\.(\d+))?$/.exec(String(hours).trim());
+  if (!m) throw new MoneyError(`Unparseable hours: "${hours}"`);
+  const frac = (m[3] ?? '').padEnd(2, '0');
+  if (/[^0]/.test(frac.slice(2))) throw new MoneyError(`Hours have more than 2 decimal places: "${hours}"`);
+  const v = BigInt(m[2] ?? '0') * 100n + BigInt(frac.slice(0, 2));
+  return m[1] ? -v : v;
+}
+
+/** Format hundredths of an hour as "12.50". */
+export function formatHours(h: bigint): string {
+  const neg = h < 0n;
+  const a = neg ? -h : h;
+  return `${neg ? '-' : ''}${a / 100n}.${(a % 100n).toString().padStart(2, '0')}`;
+}

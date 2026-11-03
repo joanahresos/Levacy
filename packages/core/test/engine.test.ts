@@ -229,3 +229,11 @@ describe('reports', () => {
     }
   });
 });
+
+describe('hours', () => {
+  it('parses hours exactly', async () => {
+    const { hoursToHundredths, formatHours } = await import('../src/index.js');
+    expect(formatHours(hoursToHundredths('1.5') + hoursToHundredths('0.25'))).toBe('1.75');
+    expect(() => hoursToHundredths('1.257')).toThrow();
+  });
+});

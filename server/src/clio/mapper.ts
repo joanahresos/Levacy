@@ -5,7 +5,7 @@
  * Principle: never invent missing data. If Clio does not supply a value the
  * mapped field is null / UNKNOWN, which routes the record to manual review.
  */
-import { toCents, toDecimalString } from '@levacy/core';
+import { formatHours, hoursToHundredths, toCents, toDecimalString } from '@levacy/core';
 
 export const CLIO_RESOURCES = {
   contacts: 'id,name,type,primary_email_address,updated_at',
@@ -120,11 +120,14 @@ export function mapBankTransaction(t: any, accountTypes: Map<string, AccountType
 }
 
 export function mapActivity(a: any) {
-  const hours = a?.quantity_in_hours != null ? String(a.quantity_in_hours) : null;
+  const raw = a?.quantity_in_hours != null ? String(a.quantity_in_hours) : null;
+  let hours: string | null = null;
+  try { hours = raw === null ? null : formatHours(hoursToHundredths(raw)); } catch { hours = null; }
   return {
     isTime: String(a?.type ?? '').toLowerCase().includes('time'),
     date: isoDate(a?.date),
-    hours: hours && /^-?\d+(\.\d+)?$/.test(hours) ? (Math.round(Number(hours) * 100) / 100).toFixed(2) : '0.00',
+    /** null when Clio's quantity has more precision than hundredths or is missing — never guessed. */
+    hours,
     rate: dec(a?.price) ?? '0.00',
     amount: dec(a?.total) ?? '0.00',
     billable: a?.non_billable !== true,
@@ -143,3 +146,14 @@ export function lineKind(li: any): 'TIME' | 'FLAT_FEE' | 'EXPENSE' | 'OTHER' {
 }
 
 export { isoDate, dec };
+
+/**
+ * Clio display numbers look like "01157-Surname" (number, hyphen, name). Use the leading number only
+ * when followed by a hyphen and a letter; otherwise keep the whole display number (e.g. "2026-0012").
+ */
+export function matterNumberFrom(display: unknown, id: string): string {
+  const d = String(display ?? '').trim();
+  if (!d) return id;
+  const m = /^(\d{3,})\s*-\s*[A-Za-z]/.exec(d);
+  return m ? m[1]! : d.split(/\s+/)[0]!;
+}

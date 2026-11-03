@@ -14,7 +14,7 @@ import {
 import { ClioClient, ClioOAuth, type ClioTokens } from './client.js';
 import {
   CLIO_RESOURCES, SYNC_ORDER, accountType, clioUrl, dec, isoDate, lineKind, mapActivity, mapBankTransaction, mapBillState,
-  mapMatterStatus, trustBalance, type AccountType, type ClioResource,
+  mapMatterStatus, matterNumberFrom, trustBalance, type AccountType, type ClioResource,
 } from './mapper.js';
 
 export type SyncKind = 'HISTORICAL' | 'INCREMENTAL' | 'MANUAL' | 'SCHEDULED';
@@ -139,7 +139,7 @@ async function ingestRecord(ctx: IngestContext, cfg: Config, resource: ClioResou
       if (!clientId && r.client?.id) clientId = await upsertClient(ctx, String(r.client.id), { name: r.client.name ?? '(unnamed)' });
       await upsertMatter(ctx, id, {
         client_id: clientId,
-        matter_number: String(r.display_number ?? id).split(/[-\s]/)[0] ?? String(r.display_number ?? id),
+        matter_number: matterNumberFrom(r.display_number, id),
         description: [String(r.display_number ?? ''), r.description ?? ''].filter(Boolean).join(' — '),
         responsible_attorney: r.responsible_attorney?.name ?? null,
         status: mapMatterStatus(r.status),
@@ -173,11 +173,12 @@ async function ingestRecord(ctx: IngestContext, cfg: Config, resource: ClioResou
     }
     case 'activities': {
       const a = mapActivity(r);
-      if (!a.isTime || !a.date) return;
+      if (!a.isTime) return;
+      if (!a.date || a.hours === null) throw new Error('time entry missing date or has unsupported hours precision');
       const matterId = await lookupId(db, 'matters', 'CLIO', r.matter?.id ? String(r.matter.id) : null);
       if (!matterId) throw new Error('activity references unknown matter');
       await upsertTimeEntry(ctx, id, {
-        matter_id: matterId, date: a.date, hours: a.hours, rate: a.rate, amount: a.amount, billable: a.billable, billed: a.billed,
+        matter_id: matterId, date: a.date, hours: a.hours!, rate: a.rate, amount: a.amount, billable: a.billable, billed: a.billed,
         invoice_id: await lookupId(db, 'invoices', 'CLIO', r.bill?.id ? String(r.bill.id) : null), timekeeper: a.timekeeper, description: a.description,
       });
       return;
@@ -202,10 +203,10 @@ async function ingestRecord(ctx: IngestContext, cfg: Config, resource: ClioResou
       const amount = dec(r.amount);
       const date = isoDate(r.date);
       if (!amount || !date) throw new Error('credit memo missing amount or date');
-      // Matter is resolved from its allocation; until then hold on the client's first matter is NOT assumed.
-      const existing = await lookupId(db, 'credit_notes', 'CLIO', id);
-      if (existing) await db.query(`UPDATE credit_notes SET amount = $2, date = $3, reason = $4, voided = $5, updated_at = now() WHERE id = $1`, [existing, amount, date, r.description ?? null, !!r.voided_at]);
-      else (ctx as any).pendingCredits = [...((ctx as any).pendingCredits ?? []), { id, amount, date, reason: r.description ?? null, voided: !!r.voided_at }];
+      // Credit memos are client-level in Clio. The memo version is stored in source_records (above); a credit
+      // note is created per bill allocation, which supplies the matter. Unallocated memos are not assumed
+      // to belong to any matter. A voided memo voids its existing credit notes.
+      if (r.voided_at) await db.query(`UPDATE credit_notes SET voided = TRUE, updated_at = now() WHERE system = 'CLIO' AND source_id LIKE $1`, [`${id}:%`]);
       return;
     }
     case 'allocations': {
@@ -216,10 +217,16 @@ async function ingestRecord(ctx: IngestContext, cfg: Config, resource: ClioResou
       const parentType = String(r.parent?.type ?? '').toLowerCase();
       const parentId = r.parent?.id ? String(r.parent.id) : null;
       if (parentType.includes('credit')) {
-        const pending = ((ctx as any).pendingCredits ?? []).find((c: any) => c.id === parentId);
+        if (!parentId) throw new Error('credit allocation has no parent credit memo');
+        // The memo may have been synchronised in an earlier run: read its latest stored version.
+        const memo = (await db.query(`SELECT payload FROM source_records WHERE system = 'CLIO' AND record_type = 'credit_memos' AND record_id = $1 ORDER BY received_at DESC, id DESC LIMIT 1`, [parentId])).rows[0]?.payload;
+        if (!memo) throw new Error(`credit memo ${parentId} has not been synchronised`);
+        const memoAmount = dec(memo.amount);
+        const memoDate = isoDate(memo.date);
+        if (!memoAmount || !memoDate) throw new Error(`credit memo ${parentId} missing amount or date`);
         const matterId = (await db.query('SELECT matter_id FROM invoices WHERE id = $1', [invoiceId])).rows[0].matter_id;
-        if (pending) await upsertCreditNote(ctx, pending.id, { matter_id: matterId, invoice_id: invoiceId, date: pending.date, amount: pending.amount, reason: pending.reason, voided: pending.voided || !!r.voided_at });
-        else if (parentId) await db.query(`UPDATE credit_notes SET invoice_id = $2 WHERE system = 'CLIO' AND source_id = $1`, [parentId, invoiceId]);
+        // A memo applied to a bill becomes a credit note for the applied amount on that bill.
+        await upsertCreditNote(ctx, `${parentId}:${id}`, { matter_id: matterId, invoice_id: invoiceId, date, amount, reason: memo.description ?? null, voided: !!memo.voided_at || !!r.voided_at });
         return;
       }
       const paymentRow = parentId ? (await db.query(`SELECT id, account FROM payments WHERE system = 'CLIO' AND source_id = $1`, [parentId])).rows[0] : undefined;

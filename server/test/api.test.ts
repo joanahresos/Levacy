@@ -127,6 +127,7 @@ describe('review workflows', () => {
     const q = (await get(staff, '/api/review-queue')).json();
     const item = q.payments.find((p: any) => p.matterNumber === '01161');
     expect(item).toBeTruthy();
+    expect(q.payments.some((p: any) => p.matterNumber === '01162')).toBe(false); // excluded duplicates are not review items
     const before = (await get(staff, `/api/matters/${item.matterId}?period=all`)).json();
     expect(before.summary.unclassifiedFunds).toBe('900.00');
     // Incompatible classification is rejected.
@@ -244,6 +245,28 @@ describe('imports and synchronisation', () => {
     const counts = (await db.query(`SELECT (SELECT count(*) FROM payments WHERE system='CLIO') p, (SELECT count(*) FROM source_records WHERE system='CLIO') s`)).rows[0];
     expect(Number(counts.p)).toBe(1);
     expect(Number(counts.s)).toBe(10); // re-sync of identical payloads adds no versions
+
+    // A credit memo and its bill allocation arriving in different incremental runs still produce a credit note.
+    for (const k of Object.keys(pages)) if (k !== 'bank_accounts') pages[k] = [];
+    pages.bills = [{ id: 702, number: 'CLIO-2', issued_at: '2026-10-15', due_at: '2026-11-15', total: 200, balance: 150, state: 'awaiting_payment', matters: [{ id: 601 }] }];
+    pages.credit_memos = [{ id: 1201, date: '2026-10-20', amount: 50, description: 'Courtesy credit' }];
+    expect((await runClioSync(db, cfg, client, 'INCREMENTAL', null)).status).toBe('SUCCEEDED');
+    pages.bills = [];
+    pages.credit_memos = [];
+    pages.allocations = [{ id: 1102, date: '2026-10-20', amount: 50, bill: { id: 702 }, matter: { id: 601 }, parent: { id: 1201, type: 'CreditMemo' } }];
+    expect((await runClioSync(db, cfg, client, 'INCREMENTAL', null)).status).toBe('SUCCEEDED');
+    const m2 = (await get(manager, `/api/matters/${await matterId('02001')}?period=all`)).json();
+    expect(m2.summary.creditsApplied).toBe('50.00');
+    expect(m2.summary.outstanding).toBe('150.00');
+    expect(m2.invoices.find((i: any) => i.number === 'CLIO-2').clioBalance).toBe('150.00');
+  });
+
+  it('parses Clio display numbers without truncating non-standard formats', async () => {
+    const { matterNumberFrom } = await import('../src/clio/mapper.js');
+    expect(matterNumberFrom('01157-Surname', '1')).toBe('01157');
+    expect(matterNumberFrom('00793 - Surname', '1')).toBe('00793');
+    expect(matterNumberFrom('2026-0012', '1')).toBe('2026-0012');
+    expect(matterNumberFrom('', '99')).toBe('99');
   });
 });
 

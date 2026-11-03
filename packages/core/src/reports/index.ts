@@ -6,7 +6,8 @@
  * PROVISIONAL whenever unresolved items exist in scope.
  */
 import { daysBetween, periodFlow, type MatterFinancials } from '../ledger.js';
-import { multiplyHours, percent, sumBy, ZERO, type Cents } from '../money.js';
+import { formatHours, hoursToHundredths, multiplyHours, percent, sumBy, ZERO, type Cents } from '../money.js';
+import { formatDate } from '../format.js';
 import { computeMetrics, type ControlCounts, type PortfolioFilter } from '../portfolio.js';
 import { DISCREPANCY_LABELS, type DetectedDiscrepancy } from '../reconciliation.js';
 import {
@@ -148,7 +149,7 @@ type Builder = (ctx: ReportContext) => { sections: ReportSection[]; notes?: stri
 const builders: Record<ReportId, Builder> = {
   'executive-summary': (ctx) => {
     const metrics = computeMetrics(ctx.matters, ctx.filter, controlsFor(ctx));
-    const byCat = metrics.map((m) => ({ category: m.category.replace(/_/g, ' '), metric: m.label, basis: m.basis === 'FLOW' ? 'Period activity' : m.basis === 'BALANCE' ? `Balance at ${ctx.filter.to}` : 'Count', value: m.unit === 'USD' ? m.value : Number(m.value), _drill: `/dashboard?metric=${m.key}` }));
+    const byCat = metrics.map((m) => ({ category: m.category.replace(/_/g, ' '), metric: m.label, basis: m.basis === 'FLOW' ? 'Period activity' : m.basis === 'BALANCE' ? `Balance at ${formatDate(ctx.filter.to)}` : 'Count', value: m.unit === 'USD' ? m.value : null, count: m.unit === 'COUNT' ? Number(m.value) : null }));
     const types = groupBy(ctx.matters, (m) => (m.arrangement ? BILLING_CLASSIFICATION_LABELS[m.arrangement.classification] : 'Not classified'));
     const typeRows = [...types].map(([type, ms]) => ({
       type, matters: ms.length,
@@ -160,7 +161,7 @@ const builders: Record<ReportId, Builder> = {
     }));
     return {
       sections: [
-        { title: 'Key figures (categories are never combined)', columns: [col('category', 'Category'), col('metric', 'Metric'), col('basis', 'Basis'), col('value', 'Value', 'money')], rows: byCat.map((r) => ({ ...r, value: typeof r.value === 'number' ? BigInt(r.value) : r.value })), note: 'Count metrics are shown as whole numbers in the Value column.' },
+        { title: 'Key figures (categories are never combined)', columns: [col('category', 'Category'), col('metric', 'Metric'), col('basis', 'Basis'), col('value', 'Amount', 'money'), col('count', 'Count', 'number')], rows: byCat },
         { title: 'By billing arrangement', columns: [col('type', 'Arrangement'), col('matters', 'Matters', 'number'), col('received', 'Payments received', 'money'), col('earned', 'Fees earned', 'money'), col('invoiced', 'Invoiced', 'money'), col('ar', 'Outstanding AR', 'money'), col('trust', 'Retainer funds held', 'money')], rows: typeRows, totals: totalsOf(typeRows, ['received', 'earned', 'invoiced', 'ar', 'trust']) },
       ],
     };
@@ -211,7 +212,7 @@ const builders: Record<ReportId, Builder> = {
       const other = sumBy(es.filter((e) => !['RETAINER_DEPOSIT', 'TRUST_DEPOSIT', 'TRUST_APPLIED'].includes(e.type)), (e) => e.effects.trustBalance ?? ZERO);
       return { ...matterCells(m), opening: balanceBefore(m, ctx.filter.from, 'trustBalance'), deposits: dep, applied, other, closing: m.balances.trustBalance, ar: m.balances.arOutstanding > ZERO ? m.balances.arOutstanding : ZERO, clio: m.matter.clioTrustBalance ?? null };
     });
-    return { sections: [{ title: `Retainer (trust) balances as of ${ctx.filter.to}`, columns: [...matterCols, col('opening', 'Opening', 'money'), col('deposits', 'Deposits', 'money'), col('applied', 'Applied to invoices', 'money'), col('other', 'Refunds / reversals / adj.', 'money'), col('closing', 'Available retainer', 'money'), col('ar', 'Additional amount due', 'money'), col('clio', 'Clio trust balance', 'money')], rows, totals: totalsOf(rows, ['opening', 'deposits', 'applied', 'other', 'closing', 'ar']) }], notes: ['Available retainer is a client trust liability. Additional amount due is the outstanding receivable after authorised retainer applications.'] };
+    return { sections: [{ title: `Retainer (trust) balances as of ${formatDate(ctx.filter.to)}`, columns: [...matterCols, col('opening', 'Opening', 'money'), col('deposits', 'Deposits', 'money'), col('applied', 'Applied to invoices', 'money'), col('other', 'Refunds / reversals / adj.', 'money'), col('closing', 'Available retainer', 'money'), col('ar', 'Additional amount due', 'money'), col('clio', 'Clio trust balance', 'money')], rows, totals: totalsOf(rows, ['opening', 'deposits', 'applied', 'other', 'closing', 'ar']) }], notes: ['Available retainer is a client trust liability. Additional amount due is the outstanding receivable after authorised retainer applications.'] };
   },
 
   'retainer-utilization': (ctx) => {
@@ -239,7 +240,7 @@ const builders: Record<ReportId, Builder> = {
       r.balance = i.balance;
       return r;
     }));
-    return { sections: [{ title: `Receivables aging as of ${ctx.filter.to}`, columns: [...matterCols, col('invoice', 'Invoice'), col('issued', 'Issued', 'date'), col('due', 'Due', 'date'), col('days', 'Days past due/issue', 'number'), col('current', 'Current', 'money'), col('d1_30', '1–30', 'money'), col('d31_60', '31–60', 'money'), col('d61_90', '61–90', 'money'), col('d90', '90+', 'money'), col('balance', 'Balance', 'money')], rows, totals: totalsOf(rows, [...buckets, 'balance']) }], notes: ['Aging is measured from due date (or issue date where Clio has no due date). Spreadsheet "Days Old" values are not used.'] };
+    return { sections: [{ title: `Receivables aging as of ${formatDate(ctx.filter.to)}`, columns: [...matterCols, col('invoice', 'Invoice'), col('issued', 'Issued', 'date'), col('due', 'Due', 'date'), col('days', 'Days past due/issue', 'number'), col('current', 'Current', 'money'), col('d1_30', '1–30', 'money'), col('d31_60', '31–60', 'money'), col('d61_90', '61–90', 'money'), col('d90', '90+', 'money'), col('balance', 'Balance', 'money')], rows, totals: totalsOf(rows, [...buckets, 'balance']) }], notes: ['Aging is measured from due date (or issue date where Clio has no due date). Spreadsheet "Days Old" values are not used.'] };
   },
 
   'unpaid-invoices': (ctx) => {
@@ -250,7 +251,7 @@ const builders: Record<ReportId, Builder> = {
   'unbilled-time': (ctx) => {
     const rows = ctx.matters.filter((m) => m.unbilledTime > ZERO).map((m) => {
       const t = m.timeEntries.filter((x) => x.billable && !x.billed);
-      return { ...matterCells(m), entries: t.length, hours: t.reduce((a, x) => a + Math.round(Number(x.hours) * 100), 0) / 100, value: m.unbilledTime, wip: m.unbilledWip, notBillable: m.unbilledTime - m.unbilledWip, retainer: m.balances.trustBalance };
+      return { ...matterCells(m), entries: t.length, hours: formatHours(t.reduce((a, x) => a + hoursToHundredths(x.hours), 0n)), value: m.unbilledTime, wip: m.unbilledWip, notBillable: m.unbilledTime - m.unbilledWip, retainer: m.balances.trustBalance };
     });
     return { sections: [{ title: 'Unbilled time', columns: [...matterCols, col('entries', 'Entries', 'number'), col('hours', 'Hours', 'number'), col('value', 'Time value', 'money'), col('wip', 'Billable WIP (hourly)', 'money'), col('notBillable', 'Scope time (EUR / flat — not billable)', 'money'), col('retainer', 'Retainer available', 'money')], rows, totals: totalsOf(rows, ['value', 'wip', 'notBillable', 'retainer']) }] };
   },
@@ -354,10 +355,10 @@ const builders: Record<ReportId, Builder> = {
   'flat-vs-hourly': (ctx) => {
     const groups = groupBy(ctx.matters, (m) => (m.arrangement ? BILLING_CLASSIFICATION_LABELS[m.arrangement.classification] : 'Not classified'));
     const rows = [...groups].map(([type, ms]) => {
-      const hours = ms.flatMap((m) => m.timeEntries.filter((t) => t.billable)).reduce((a, t) => a + Math.round(Number(t.hours) * 100), 0);
+      const hours = ms.flatMap((m) => m.timeEntries.filter((t) => t.billable)).reduce((a, t) => a + hoursToHundredths(t.hours), 0n);
       const earned = sumBy(ms, (m) => periodFlow(m.entries, 'earnedFees', ctx.filter.from, ctx.filter.to));
       const timeValue = sumBy(ms, (m) => m.totalBillableTime);
-      return { type, matters: ms.length, earned, invoiced: sumBy(ms, (m) => periodFlow(m.entries, 'invoiced', ctx.filter.from, ctx.filter.to)), timeValue, hours: hours / 100, realization: percent(earned, timeValue), effRate: hours ? (earned * 100n) / BigInt(hours) : null, ar: sumBy(ms, (m) => (m.balances.arOutstanding > ZERO ? m.balances.arOutstanding : ZERO)) };
+      return { type, matters: ms.length, earned, invoiced: sumBy(ms, (m) => periodFlow(m.entries, 'invoiced', ctx.filter.from, ctx.filter.to)), timeValue, hours: formatHours(hours), realization: percent(earned, timeValue), effRate: hours ? (earned * 100n) / hours : null, ar: sumBy(ms, (m) => (m.balances.arOutstanding > ZERO ? m.balances.arOutstanding : ZERO)) };
     });
     return { sections: [{ title: 'Comparison by arrangement', columns: [col('type', 'Arrangement'), col('matters', 'Matters', 'number'), col('earned', 'Fees earned', 'money'), col('invoiced', 'Invoiced', 'money'), col('timeValue', 'Time value recorded', 'money'), col('hours', 'Hours', 'number'), col('realization', 'Earned / time value', 'percent'), col('effRate', 'Effective hourly rate', 'money'), col('ar', 'Outstanding AR', 'money')], rows, totals: totalsOf(rows, ['earned', 'invoiced', 'timeValue', 'ar']) }], notes: ['Effective hourly rate = fees earned ÷ billable hours recorded. For EUR / flat-fee matters time measures scope and is not billed.'] };
   },

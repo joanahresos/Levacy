@@ -152,7 +152,7 @@ export function headerField(header: string): TrackerField | null {
   return HEADER_SYNONYMS.find(([re]) => re.test(n))?.[1] ?? null;
 }
 
-/** Parse the Clio matter number from tracker matter text, e.g. "01157-McClellan – …" → "01157". */
+/** Parse the Clio matter number from tracker matter text, e.g. "01157-Surname – …" → "01157". */
 export function parseMatterNumber(text: string | null | undefined): string | null {
   if (!text) return null;
   const m = /^\s*(\d{4,6})\s*[-–—:]/.exec(text) ?? /^\s*(\d{4,6})\b/.exec(text);

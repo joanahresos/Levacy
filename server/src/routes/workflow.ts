@@ -33,12 +33,13 @@ export const workflowRoutes = ({ db }: AppDeps) => async (app: FastifyInstance) 
   app.get('/api/review-queue', async (req) => {
     const user = requirePermission(req, 'matters:view');
     const p = await portfolio(db, user, { period: 'all' });
-    const payments = p.all.flatMap((m) => m.classifications.filter((c) => c.status === 'NEEDS_REVIEW').map((c) => {
+    const payments = p.all.flatMap((m) => m.classifications.filter((c) => c.status === 'NEEDS_REVIEW' && !m.duplicatesExcluded.some((d) => d.id === c.paymentId)).map((c) => {
       const e = m.entries.find((x) => x.paymentId === c.paymentId);
       return { paymentId: c.paymentId, matterId: m.matter.id, matterNumber: m.matter.matterNumber, clientName: m.matter.clientName, date: e?.date ?? null, amount: e ? e.effects.cashReceived ?? e.effects.refunds ?? 0n : null, account: c.engine.evidence.find((x) => x.label === 'Account')?.value, suggested: c.engine.suggested, confidence: c.engine.confidence, reasons: c.engine.reasons, evidence: c.engine.evidence, billingType: m.arrangement?.classification ?? null };
     }));
     const unassigned = can(user.role, 'matters:view_all') ? (await db.query(`SELECT * FROM payments WHERE matter_id IS NULL AND duplicate_of_id IS NULL ORDER BY date`)).rows.map((r) => ({ paymentId: r.id, matterId: null, matterNumber: null, clientName: null, date: r.date, amount: toCents(r.amount), account: r.account, suggested: 'UNIDENTIFIED', confidence: 'LOW', reasons: ['Payment is not associated with any matter.'], evidence: [{ label: 'Reference', value: r.reference ?? '' }], billingType: null })) : [];
-    const arrangements = p.all.filter((m) => !m.arrangement || m.arrangement.status !== 'APPROVED').map((m) => ({ matterId: m.matter.id, matterNumber: m.matter.matterNumber, clientName: m.matter.clientName, attorney: m.matter.responsibleAttorney ?? null, arrangement: m.arrangement, clioBillingMethod: null }));
+    const methods = new Map((await db.query(`SELECT id, clio_billing_method FROM matters WHERE id = ANY($1::uuid[])`, [p.all.map((m) => m.matter.id)])).rows.map((r) => [r.id, r.clio_billing_method]));
+    const arrangements = p.all.filter((m) => !m.arrangement || m.arrangement.status !== 'APPROVED').map((m) => ({ matterId: m.matter.id, matterNumber: m.matter.matterNumber, clientName: m.matter.clientName, attorney: m.matter.responsibleAttorney ?? null, arrangement: m.arrangement, clioBillingMethod: methods.get(m.matter.id) ?? null }));
     const adjustments = (await db.query(`SELECT a.*, m.matter_number, u.email AS requested_by_email FROM adjustments a JOIN matters m ON m.id = a.matter_id JOIN users u ON u.id = a.requested_by WHERE a.status = 'PENDING' AND a.matter_id = ANY($1::uuid[]) ORDER BY requested_at`, [p.all.map((m) => m.matter.id)])).rows;
     const trustApps = p.all.flatMap((m) => m.unpostedTrustApplications.filter((a) => a.authorization === 'RECORDED_IN_CLIO').map((a) => ({ ...a, matterId: m.matter.id, matterNumber: m.matter.matterNumber, clientName: m.matter.clientName })));
     return { payments: [...payments, ...unassigned], arrangements, adjustments, trustApplications: trustApps, classes: PAYMENT_CLASSES };
