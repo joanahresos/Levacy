@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+/data/
+/server/uploads/
+/server/exports/
+.DS_Store
+# Never commit real client financial data
+*.xlsx
+*.csv
+!**/fixtures/*.csv

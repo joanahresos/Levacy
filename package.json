@@ -1,0 +1,32 @@
+{
+  "name": "levacy-billing-intelligence",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Levacy Billing Intelligence \u2014 Clio-integrated billing, retainer, reconciliation and reporting application for Levacy Legal",
+  "type": "module",
+  "workspaces": [
+    "packages/core",
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "build": "npm run build -w @levacy/core && npm run build -w @levacy/server && npm run build -w @levacy/web",
+    "test": "npm run test -w @levacy/core && npm run test -w @levacy/server",
+    "test:core": "npm run test -w @levacy/core",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:server": "npm run dev -w @levacy/server",
+    "dev:web": "npm run dev -w @levacy/web",
+    "db:migrate": "npm run migrate -w @levacy/server",
+    "db:seed": "npm run seed -w @levacy/server"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "~5.9.3",
+    "vitest": "^4.1.12",
+    "vite": "^7.3.7"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "@levacy/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --conditions=source src/index.ts",
+    "start": "node dist/index.js",
+    "build": "tsc -p tsconfig.json && cp -r src/db/migrations dist/db/",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "migrate": "tsx --conditions=source src/db/migrate.ts",
+    "seed": "tsx --conditions=source src/seed.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fastify/cookie": "11.1.3",
+    "@fastify/helmet": "13.2.0",
+    "@fastify/multipart": "10.1.4",
+    "@fastify/rate-limit": "11.2.1",
+    "@levacy/core": "0.1.0",
+    "csv-parse": "7.0.3",
+    "exceljs": "4.4.0",
+    "fastify": "5.12.7",
+    "pdfkit": "0.20.2",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/pdfkit": "^0.13.8",
+    "@types/pg": "^8.11.10"
+  }
+}
