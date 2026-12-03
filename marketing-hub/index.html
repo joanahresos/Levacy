@@ -6,18 +6,20 @@
 <title>Levacy Legal · Marketing Hub</title>
 <style>
   :root {
-    --navy: #14213d;
-    --navy-2: #1f2f52;
-    --gold: #a8844f;
-    --gold-soft: #efe6d6;
-    --ivory: #f7f5f0;
+    --charcoal: #2b2b2b;
+    --charcoal-2: #3a3a3a;
+    --gold: #b08d57;
+    --gold-deep: #96733c;
+    --gold-bright: #d1ae72;
+    --gold-soft: #f1e7d3;
+    --ivory: #f6f4ef;
     --surface: #ffffff;
     --ink: #191919;
     --ink-2: #5f6368;
     --line: #e4e0d8;
     --grid: #ebe8e2;
     --axis: #c2c2c2;
-    --series-1: #257de0;
+    --series-1: var(--gold-deep);
     --good: #0a7d1e;
     --warn-bg: #fff4d6; --warn-ink: #7a5500;
     --crit-bg: #fde8e8; --crit-ink: #a12a2b;
@@ -30,24 +32,24 @@
   body { margin: 0; font-family: var(--sans); color: var(--ink); background: var(--ivory); font-size: 14px; line-height: 1.45; }
   button, input, select, textarea { font: inherit; color: inherit; }
   .app { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
-  aside { background: var(--navy); color: #e9e6df; padding: 24px 16px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; }
+  aside { background: #1f1f1f; color: #ece8e0; padding: 24px 16px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; }
   .brand { font-family: var(--serif); font-size: 22px; letter-spacing: .02em; color: #fff; }
-  .brand small { display: block; font-family: var(--sans); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--gold); margin-top: 2px; }
+  .brand small { display: block; font-family: var(--sans); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--gold-bright); margin-top: 2px; }
   nav { margin-top: 28px; display: flex; flex-direction: column; gap: 2px; }
-  nav button { text-align: left; background: none; border: 0; color: #cfd5e2; padding: 9px 12px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; }
-  nav button:hover { background: var(--navy-2); color: #fff; }
-  nav button.active { background: var(--navy-2); color: #fff; box-shadow: inset 3px 0 0 var(--gold); }
-  nav .count { font-size: 12px; color: var(--gold); }
-  aside .foot { margin-top: auto; font-size: 12px; color: #9aa4bb; }
-  aside .foot button { background: none; border: 1px solid #3a4a6e; color: #cfd5e2; border-radius: 6px; padding: 5px 8px; margin: 4px 4px 0 0; cursor: pointer; font-size: 12px; }
+  nav button { text-align: left; background: none; border: 0; color: #cfcac0; padding: 9px 12px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; }
+  nav button:hover { background: #363636; color: #fff; }
+  nav button.active { background: var(--charcoal-2); color: #fff; box-shadow: inset 3px 0 0 var(--gold-bright); }
+  nav .count { font-size: 12px; color: var(--gold-bright); }
+  aside .foot { margin-top: auto; font-size: 12px; color: #9a958c; }
+  aside .foot button { background: none; border: 1px solid #4a4a4a; color: #cfcac0; border-radius: 6px; padding: 5px 8px; margin: 4px 4px 0 0; cursor: pointer; font-size: 12px; }
   main { padding: 28px 36px 60px; max-width: 1280px; width: 100%; }
   header.page { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
-  h1 { font-family: var(--serif); font-weight: 500; font-size: 28px; margin: 0; color: var(--navy); }
-  h2 { font-family: var(--serif); font-weight: 500; font-size: 18px; margin: 0 0 12px; color: var(--navy); }
+  h1 { font-family: var(--serif); font-weight: 500; font-size: 28px; margin: 0; color: var(--charcoal); }
+  h2 { font-family: var(--serif); font-weight: 500; font-size: 18px; margin: 0 0 12px; color: var(--charcoal); }
   .sub { color: var(--ink-2); margin-top: 4px; }
-  .btn { background: var(--navy); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
-  .btn:hover { background: var(--navy-2); }
-  .btn.ghost { background: transparent; color: var(--navy); border: 1px solid var(--line); }
+  .btn { background: var(--charcoal); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  .btn:hover { background: var(--charcoal-2); }
+  .btn.ghost { background: transparent; color: var(--charcoal); border: 1px solid var(--line); }
   .btn.ghost:hover { background: #fff; }
   .btn.danger { background: transparent; color: var(--crit-ink); border: 1px solid #f0c9c9; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
@@ -56,7 +58,7 @@
   @media (max-width: 1300px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
   @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
   .kpi .label { font-size: 12px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .06em; }
-  .kpi .value { font-size: 28px; font-weight: 600; margin-top: 4px; color: var(--navy); }
+  .kpi .value { font-size: 28px; font-weight: 600; margin-top: 4px; color: var(--charcoal); }
   .kpi .delta { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
   .delta.up { color: var(--good); }
   .delta.down { color: var(--crit-ink); }
@@ -67,15 +69,15 @@
   td { padding: 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   tr.row:hover td { background: #faf8f4; cursor: pointer; }
-  .pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef0f4; color: #33415c; white-space: nowrap; }
+  .pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #ecebe8; color: #3a3a3a; white-space: nowrap; }
   .pill.Published { background: var(--good-bg); color: var(--good); }
-  .pill.Scheduled { background: #e3edfb; color: #1b4f99; }
-  .pill.Attorney-Review { background: var(--gold-soft); color: #6d5228; }
-  .pill.Drafting { background: #eef0f4; color: #33415c; }
+  .pill.Scheduled { background: #2b2b2b; color: #f1e7d3; }
+  .pill.Attorney-Review { background: var(--gold-soft); color: #6b4f22; }
+  .pill.Drafting { background: #ecebe8; color: #3a3a3a; }
   .pill.Idea { background: #f3f1ec; color: #6b6458; }
   .pill.High { background: var(--crit-bg); color: var(--crit-ink); }
   .pill.Medium { background: var(--warn-bg); color: var(--warn-ink); }
-  .pill.Low { background: #eef0f4; color: #33415c; }
+  .pill.Low { background: #ecebe8; color: #3a3a3a; }
   .muted { color: var(--ink-2); }
   .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
   .toolbar input, .toolbar select { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: #fff; }
@@ -90,19 +92,19 @@
   .overdue { color: var(--crit-ink) !important; font-weight: 600; }
   .list li { padding: 8px 0; border-bottom: 1px solid var(--grid); display: flex; justify-content: space-between; gap: 10px; }
   .list { list-style: none; padding: 0; margin: 0; }
-  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
   .cal .dow { background: #f1eee8; padding: 6px 8px; font-size: 12px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .05em; }
   .cal .day { background: #fff; min-height: 104px; padding: 6px; }
   .cal .day.out { background: #faf9f6; color: #b3b0a8; }
   .cal .day.today { box-shadow: inset 0 0 0 2px var(--gold); }
   .cal .d { font-size: 12px; color: var(--ink-2); margin-bottom: 4px; }
-  .cal .ev { display: block; font-size: 12px; padding: 3px 6px; border-radius: 5px; margin-bottom: 3px; background: #eef0f4; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-left: 3px solid var(--navy); }
+  .cal .ev { display: block; font-size: 12px; padding: 3px 6px; border-radius: 5px; margin-bottom: 3px; background: #f1efea; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-left: 3px solid #a9a49a; }
   .cal .ev.Published { border-left-color: var(--good); }
-  .cal .ev.Scheduled { border-left-color: #1b64be; }
+  .cal .ev.Scheduled { border-left-color: var(--charcoal); }
   .cal .ev.Attorney-Review { border-left-color: var(--gold); }
-  .cal .ev.task { border-left-color: #8a8a8a; background: #f6f5f2; font-style: italic; }
-  dialog { border: 0; border-radius: 12px; padding: 0; width: min(640px, 94vw); box-shadow: 0 20px 60px rgba(20,33,61,.3); }
-  dialog::backdrop { background: rgba(20,33,61,.45); }
+  .cal .ev.task { border-left: 3px dotted var(--charcoal); background: #fff; outline: 1px solid var(--line); outline-offset: -1px; font-style: italic; }
+  dialog { border: 0; border-radius: 12px; padding: 0; width: min(640px, 94vw); box-shadow: 0 20px 60px rgba(30,30,30,.3); }
+  dialog::backdrop { background: rgba(30,30,30,.5); }
   dialog form { padding: 22px 24px; }
   .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
@@ -113,12 +115,12 @@
   .actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 18px; }
   .chart { width: 100%; height: auto; display: block; }
   .chart text { font-family: var(--sans); font-size: 11px; fill: var(--ink-2); }
-  .tip { position: fixed; pointer-events: none; background: var(--navy); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 12px; opacity: 0; transition: opacity .1s; z-index: 10; }
+  .tip { position: fixed; pointer-events: none; background: var(--charcoal); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 12px; opacity: 0; transition: opacity .1s; z-index: 10; }
   .bar-row { display: grid; grid-template-columns: 120px 1fr 64px; align-items: center; gap: 10px; padding: 5px 0; }
   .bar-track { height: 12px; }
   .bar { height: 12px; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 2px; }
   .progress { height: 8px; background: var(--grid); border-radius: 4px; overflow: hidden; margin-top: 6px; }
-  .progress > div { height: 100%; background: var(--navy); border-radius: 4px; }
+  .progress > div { height: 100%; background: var(--gold); border-radius: 4px; }
   .voice { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
   .voice ul { padding-left: 18px; margin: 6px 0; }
   .voice li { margin-bottom: 6px; }
@@ -414,9 +416,9 @@ function calendar() {
   }
   return `
   <header class="page"><div><h1>Calendar</h1><div class="sub">Content by publish date, with open tasks by due date.</div></div>
-  <div style="display:flex;gap:8px;align-items:center"><button class="btn ghost" onclick="shiftMonth(-1)">←</button><b style="min-width:150px;text-align:center;font-family:var(--serif);font-size:17px;color:var(--navy)">${calMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</b><button class="btn ghost" onclick="shiftMonth(1)">→</button><button class="btn ghost" onclick="shiftMonth(0)">Today</button></div></header>
+  <div style="display:flex;gap:8px;align-items:center"><button class="btn ghost" onclick="shiftMonth(-1)">←</button><b style="min-width:150px;text-align:center;font-family:var(--serif);font-size:17px;color:var(--charcoal)">${calMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</b><button class="btn ghost" onclick="shiftMonth(1)">→</button><button class="btn ghost" onclick="shiftMonth(0)">Today</button></div></header>
   <div class="cal">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => `<div class="dow">${d}</div>`).join("")}${cells.join("")}</div>
-  <div class="legend"><span><i style="background:var(--good)"></i>Published</span><span><i style="background:#1b64be"></i>Scheduled</span><span><i style="background:var(--gold)"></i>Attorney review</span><span><i style="background:var(--navy)"></i>Idea / drafting</span><span><i style="background:#8a8a8a"></i>Task due</span></div>`;
+  <div class="legend"><span><i style="background:var(--good)"></i>Published</span><span><i style="background:var(--charcoal)"></i>Scheduled</span><span><i style="background:var(--gold)"></i>Attorney review</span><span><i style="background:#a9a49a"></i>Idea / drafting</span><span><i style="background:#fff;border:1px dotted var(--charcoal)"></i>Task due</span></div>`;
 }
 function shiftMonth(n) { calMonth = n ? new Date(calMonth.getFullYear(), calMonth.getMonth() + n, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1); render(); }
 
