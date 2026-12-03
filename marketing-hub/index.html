@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Levacy Legal · Marketing Hub</title>
+<style>
+  :root {
+    --navy: #14213d;
+    --navy-2: #1f2f52;
+    --gold: #a8844f;
+    --gold-soft: #efe6d6;
+    --ivory: #f7f5f0;
+    --surface: #ffffff;
+    --ink: #191919;
+    --ink-2: #5f6368;
+    --line: #e4e0d8;
+    --grid: #ebe8e2;
+    --axis: #c2c2c2;
+    --series-1: #257de0;
+    --good: #0a7d1e;
+    --warn-bg: #fff4d6; --warn-ink: #7a5500;
+    --crit-bg: #fde8e8; --crit-ink: #a12a2b;
+    --good-bg: #e3f4e6;
+    --radius: 10px;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--sans); color: var(--ink); background: var(--ivory); font-size: 14px; line-height: 1.45; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .app { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+  aside { background: var(--navy); color: #e9e6df; padding: 24px 16px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; }
+  .brand { font-family: var(--serif); font-size: 22px; letter-spacing: .02em; color: #fff; }
+  .brand small { display: block; font-family: var(--sans); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--gold); margin-top: 2px; }
+  nav { margin-top: 28px; display: flex; flex-direction: column; gap: 2px; }
+  nav button { text-align: left; background: none; border: 0; color: #cfd5e2; padding: 9px 12px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; }
+  nav button:hover { background: var(--navy-2); color: #fff; }
+  nav button.active { background: var(--navy-2); color: #fff; box-shadow: inset 3px 0 0 var(--gold); }
+  nav .count { font-size: 12px; color: var(--gold); }
+  aside .foot { margin-top: auto; font-size: 12px; color: #9aa4bb; }
+  aside .foot button { background: none; border: 1px solid #3a4a6e; color: #cfd5e2; border-radius: 6px; padding: 5px 8px; margin: 4px 4px 0 0; cursor: pointer; font-size: 12px; }
+  main { padding: 28px 36px 60px; max-width: 1280px; width: 100%; }
+  header.page { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+  h1 { font-family: var(--serif); font-weight: 500; font-size: 28px; margin: 0; color: var(--navy); }
+  h2 { font-family: var(--serif); font-weight: 500; font-size: 18px; margin: 0 0 12px; color: var(--navy); }
+  .sub { color: var(--ink-2); margin-top: 4px; }
+  .btn { background: var(--navy); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  .btn:hover { background: var(--navy-2); }
+  .btn.ghost { background: transparent; color: var(--navy); border: 1px solid var(--line); }
+  .btn.ghost:hover { background: #fff; }
+  .btn.danger { background: transparent; color: var(--crit-ink); border: 1px solid #f0c9c9; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .grid { display: grid; gap: 16px; }
+  .kpis { grid-template-columns: repeat(6, 1fr); margin-bottom: 16px; }
+  @media (max-width: 1300px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .kpi .label { font-size: 12px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .06em; }
+  .kpi .value { font-size: 28px; font-weight: 600; margin-top: 4px; color: var(--navy); }
+  .kpi .delta { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+  .delta.up { color: var(--good); }
+  .delta.down { color: var(--crit-ink); }
+  .two { grid-template-columns: 1.4fr 1fr; }
+  @media (max-width: 1000px) { .two { grid-template-columns: 1fr; } .app { grid-template-columns: 1fr; } aside { position: static; height: auto; } }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: .05em; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; cursor: pointer; user-select: none; }
+  td { padding: 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.row:hover td { background: #faf8f4; cursor: pointer; }
+  .pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef0f4; color: #33415c; white-space: nowrap; }
+  .pill.Published { background: var(--good-bg); color: var(--good); }
+  .pill.Scheduled { background: #e3edfb; color: #1b4f99; }
+  .pill.Attorney-Review { background: var(--gold-soft); color: #6d5228; }
+  .pill.Drafting { background: #eef0f4; color: #33415c; }
+  .pill.Idea { background: #f3f1ec; color: #6b6458; }
+  .pill.High { background: var(--crit-bg); color: var(--crit-ink); }
+  .pill.Medium { background: var(--warn-bg); color: var(--warn-ink); }
+  .pill.Low { background: #eef0f4; color: #33415c; }
+  .muted { color: var(--ink-2); }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+  .toolbar input, .toolbar select { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: #fff; }
+  .toolbar input[type=search] { min-width: 240px; }
+  .board { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 14px; overflow-x: auto; }
+  .col { background: #efece5; border-radius: var(--radius); padding: 12px; min-height: 300px; }
+  .col h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); display: flex; justify-content: space-between; }
+  .col.drop { outline: 2px dashed var(--gold); }
+  .task { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; cursor: grab; }
+  .task .t { font-weight: 500; }
+  .task .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
+  .overdue { color: var(--crit-ink) !important; font-weight: 600; }
+  .list li { padding: 8px 0; border-bottom: 1px solid var(--grid); display: flex; justify-content: space-between; gap: 10px; }
+  .list { list-style: none; padding: 0; margin: 0; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .cal .dow { background: #f1eee8; padding: 6px 8px; font-size: 12px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .05em; }
+  .cal .day { background: #fff; min-height: 104px; padding: 6px; }
+  .cal .day.out { background: #faf9f6; color: #b3b0a8; }
+  .cal .day.today { box-shadow: inset 0 0 0 2px var(--gold); }
+  .cal .d { font-size: 12px; color: var(--ink-2); margin-bottom: 4px; }
+  .cal .ev { display: block; font-size: 12px; padding: 3px 6px; border-radius: 5px; margin-bottom: 3px; background: #eef0f4; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-left: 3px solid var(--navy); }
+  .cal .ev.Published { border-left-color: var(--good); }
+  .cal .ev.Scheduled { border-left-color: #1b64be; }
+  .cal .ev.Attorney-Review { border-left-color: var(--gold); }
+  .cal .ev.task { border-left-color: #8a8a8a; background: #f6f5f2; font-style: italic; }
+  dialog { border: 0; border-radius: 12px; padding: 0; width: min(640px, 94vw); box-shadow: 0 20px 60px rgba(20,33,61,.3); }
+  dialog::backdrop { background: rgba(20,33,61,.45); }
+  dialog form { padding: 22px 24px; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
+  .fields label.full { grid-column: 1 / -1; }
+  .fields input, .fields select, .fields textarea { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 14px; color: var(--ink); }
+  .fields textarea { min-height: 80px; resize: vertical; }
+  .check { flex-direction: row !important; align-items: center; gap: 8px !important; color: var(--ink) !important; font-size: 14px !important; }
+  .actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 18px; }
+  .chart { width: 100%; height: auto; display: block; }
+  .chart text { font-family: var(--sans); font-size: 11px; fill: var(--ink-2); }
+  .tip { position: fixed; pointer-events: none; background: var(--navy); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 12px; opacity: 0; transition: opacity .1s; z-index: 10; }
+  .bar-row { display: grid; grid-template-columns: 120px 1fr 64px; align-items: center; gap: 10px; padding: 5px 0; }
+  .bar-track { height: 12px; }
+  .bar { height: 12px; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 2px; }
+  .progress { height: 8px; background: var(--grid); border-radius: 4px; overflow: hidden; margin-top: 6px; }
+  .progress > div { height: 100%; background: var(--navy); border-radius: 4px; }
+  .voice { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .voice ul { padding-left: 18px; margin: 6px 0; }
+  .voice li { margin-bottom: 6px; }
+  .rewrite { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .rewrite div { padding: 10px 12px; border-radius: 8px; font-size: 13px; }
+  .rewrite .no { background: var(--crit-bg); }
+  .rewrite .yes { background: var(--good-bg); }
+  .rewrite b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+  textarea.checker { width: 100%; min-height: 140px; border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .flag { padding: 8px 10px; border-radius: 8px; margin-top: 6px; font-size: 13px; }
+  .flag.crit { background: var(--crit-bg); color: var(--crit-ink); }
+  .flag.warn { background: var(--warn-bg); color: var(--warn-ink); }
+  .flag.ok { background: var(--good-bg); color: var(--good); }
+  .tagline { font-family: var(--serif); font-style: italic; color: var(--gold); font-size: 15px; }
+  .empty { padding: 30px; text-align: center; color: var(--ink-2); }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink-2); margin-top: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand">Levacy Legal<small>Marketing Hub</small></div>
+    <nav id="nav"></nav>
+    <div class="foot">
+      <div>Data is saved in this browser.</div>
+      <button id="exportBtn">Export JSON</button>
+      <button id="importBtn">Import</button>
+      <button id="csvBtn">Content CSV</button>
+      <button id="resetBtn">Reset sample</button>
+      <input type="file" id="importFile" accept="application/json" hidden>
+    </div>
+  </aside>
+  <main id="main"></main>
+</div>
+
+<dialog id="dlg"><form id="dlgForm" method="dialog"></form></dialog>
+<div class="tip" id="tip"></div>
+
+<script>
+/* ---------- Constants ---------- */
+const CHANNELS = ["LinkedIn", "Instagram", "Facebook", "Website / Blog", "Email Newsletter", "Google Business", "Referral Partners"];
+const PILLARS = ["Real Estate Transactions", "Business Formation", "Commercial Lending", "Contracts & Agreements", "Firm News & Community"];
+const FORMATS = ["Article", "Post", "Carousel", "Short video", "Newsletter", "Guide / PDF", "Event"];
+const STATUSES = ["Idea", "Drafting", "Attorney Review", "Scheduled", "Published"];
+const TASK_STATUSES = ["To Do", "In Progress", "Review", "Done"];
+const PRIORITIES = ["High", "Medium", "Low"];
+const STORE = "levacy-marketing-hub-v1";
+
+/* ---------- Helpers ---------- */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const todayISO = () => new Date().toISOString().slice(0, 10);
+const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const fmt = n => (n ?? 0).toLocaleString();
+const fmtDate = s => s ? new Date(s + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "—";
+const cls = s => s.replace(/\s+/g, "-");
+const pct = (a, b) => b ? (a / b * 100) : 0;
+const monthKey = s => s.slice(0, 7);
+
+/* ---------- Sample data ---------- */
+function sample() {
+  const c = (d, title, channel, pillar, format, status, reach = 0, eng = 0, clicks = 0, leads = 0, consults = 0) =>
+    ({ id: uid(), title, channel, pillar, format, status, owner: "Marketing", date: addDays(d), reach, engagements: eng, clicks, leads, consults, compliance: status === "Published" || status === "Scheduled", notes: "" });
+  const content = [
+    c(-150, "Buying property in an LLC: what Florida investors should weigh", "Website / Blog", "Real Estate Transactions", "Article", "Published", 2100, 140, 260, 7, 3),
+    c(-138, "Three clauses we review in every purchase contract", "LinkedIn", "Contracts & Agreements", "Carousel", "Published", 3400, 210, 95, 3, 1),
+    c(-120, "Forming a Florida LLC: the five-step overview", "Website / Blog", "Business Formation", "Guide / PDF", "Published", 2900, 160, 340, 11, 4),
+    c(-112, "October client update", "Email Newsletter", "Firm News & Community", "Newsletter", "Published", 820, 260, 118, 4, 2),
+    c(-96, "Quitclaim deed vs. warranty deed, explained plainly", "Instagram", "Real Estate Transactions", "Short video", "Published", 5200, 390, 70, 2, 1),
+    c(-88, "What a personal guaranty means for a business owner", "LinkedIn", "Commercial Lending", "Post", "Published", 3900, 240, 120, 4, 2),
+    c(-75, "Presale and lot + build agreements: key protections", "Website / Blog", "Contracts & Agreements", "Article", "Published", 2600, 120, 300, 8, 3),
+    c(-60, "Meet our team at the Tampa Bay builders mixer", "Facebook", "Firm News & Community", "Event", "Published", 1800, 150, 60, 2, 1),
+    c(-52, "November client update", "Email Newsletter", "Firm News & Community", "Newsletter", "Published", 860, 290, 131, 5, 2),
+    c(-45, "Before you sign: commercial loan document checklist", "LinkedIn", "Commercial Lending", "Carousel", "Published", 4600, 300, 150, 6, 3),
+    c(-36, "Title issues that can delay a closing", "Instagram", "Real Estate Transactions", "Carousel", "Published", 6100, 470, 90, 3, 1),
+    c(-30, "Annual report deadlines for Florida LLCs", "Google Business", "Business Formation", "Post", "Published", 1500, 60, 140, 6, 2),
+    c(-21, "Operating agreements: why a one-member LLC still needs one", "Website / Blog", "Business Formation", "Article", "Published", 3300, 180, 410, 12, 5),
+    c(-14, "Estate property and heirs: transferring title in Florida", "LinkedIn", "Real Estate Transactions", "Post", "Published", 4200, 280, 165, 6, 2),
+    c(-7, "Referral partner brief: our closing process, step by step", "Referral Partners", "Real Estate Transactions", "Guide / PDF", "Published", 120, 45, 38, 5, 3),
+    c(-2, "December client update", "Email Newsletter", "Firm News & Community", "Newsletter", "Published", 900, 310, 140, 4, 1),
+    c(3, "Year-end checklist for real estate investors", "LinkedIn", "Real Estate Transactions", "Carousel", "Scheduled"),
+    c(6, "Year-end checklist for real estate investors (long form)", "Website / Blog", "Real Estate Transactions", "Article", "Attorney Review"),
+    c(9, "Choosing an entity for a new venture in 2027", "Instagram", "Business Formation", "Short video", "Drafting"),
+    c(13, "What lenders ask for at a commercial closing", "LinkedIn", "Commercial Lending", "Post", "Drafting"),
+    c(17, "Holiday office hours", "Google Business", "Firm News & Community", "Post", "Scheduled"),
+    c(24, "January client update", "Email Newsletter", "Firm News & Community", "Newsletter", "Idea"),
+    c(30, "Joint venture agreements for builders and landowners", "Website / Blog", "Contracts & Agreements", "Article", "Idea"),
+  ];
+  const t = (d, title, status, priority, owner, contentIdx) => ({ id: uid(), title, status, priority, owner, due: addDays(d), contentId: contentIdx != null ? content[contentIdx].id : "", notes: "" });
+  const tasks = [
+    t(1, "Attorney sign-off: year-end checklist article", "Review", "High", "Attorney", 17),
+    t(2, "Design carousel slides for year-end checklist", "In Progress", "High", "Design", 16),
+    t(-1, "Add Bar disclaimer to Google Business profile", "To Do", "High", "Marketing", null),
+    t(5, "Script and record entity-choice video", "To Do", "Medium", "Marketing", 18),
+    t(8, "Draft commercial closing post", "In Progress", "Medium", "Marketing", 19),
+    t(10, "Update referral partner list for Q1 outreach", "To Do", "Low", "Marketing", null),
+    t(14, "Pull Q4 metrics for partner meeting", "To Do", "Medium", "Marketing", null),
+    t(20, "Outline January newsletter", "To Do", "Low", "Marketing", 21),
+    t(-4, "Refresh website attorney bio photos", "Done", "Low", "Design", null),
+    t(-9, "Send referral partner closing guide", "Done", "Medium", "Marketing", 14),
+  ];
+  return { content, tasks, goals: { leads: 25, consults: 10, reach: 25000, published: 8 } };
+}
+
+/* ---------- State ---------- */
+let db;
+try { db = JSON.parse(localStorage.getItem(STORE)) || sample(); } catch { db = sample(); }
+const save = () => localStorage.setItem(STORE, JSON.stringify(db));
+save();
+let view = location.hash.slice(1) || "overview";
+let contentFilter = { q: "", channel: "", status: "", pillar: "", sort: "date", dir: -1 };
+let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
+let metricRange = 90;
+
+/* ---------- Nav ---------- */
+const VIEWS = [
+  ["overview", "Overview"], ["content", "Content"], ["calendar", "Calendar"],
+  ["tasks", "Tasks"], ["metrics", "Metrics"], ["voice", "Voice & Compliance"],
+];
+function renderNav() {
+  const openTasks = db.tasks.filter(t => t.status !== "Done").length;
+  const pipeline = db.content.filter(c => c.status !== "Published").length;
+  const counts = { content: pipeline, tasks: openTasks };
+  $("#nav").innerHTML = VIEWS.map(([k, l]) =>
+    `<button data-v="${k}" class="${view === k ? "active" : ""}">${l}${counts[k] ? `<span class="count">${counts[k]}</span>` : ""}</button>`).join("");
+}
+$("#nav").addEventListener("click", e => { const b = e.target.closest("button"); if (b) go(b.dataset.v); });
+function go(v) { view = v; location.hash = v; render(); }
+window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (v && v !== view) { view = v; render(); } });
+
+function render() {
+  renderNav();
+  const fn = { overview, content: contentView, calendar, tasks: tasksView, metrics, voice }[view] || overview;
+  $("#main").innerHTML = fn();
+  after[view]?.();
+}
+const after = {};
+
+/* ---------- Metrics helpers ---------- */
+function inRange(c, from, to) { return c.status === "Published" && c.date >= from && c.date <= to; }
+function totals(list) {
+  return list.reduce((a, c) => { a.reach += +c.reach || 0; a.eng += +c.engagements || 0; a.clicks += +c.clicks || 0; a.leads += +c.leads || 0; a.consults += +c.consults || 0; a.n++; return a; },
+    { reach: 0, eng: 0, clicks: 0, leads: 0, consults: 0, n: 0 });
+}
+function period(days) {
+  const now = todayISO(), from = addDays(-days), prevFrom = addDays(-days * 2);
+  return { cur: totals(db.content.filter(c => inRange(c, from, now))), prev: totals(db.content.filter(c => inRange(c, prevFrom, addDays(-days - 1)))) };
+}
+function delta(cur, prev, label) {
+  if (!prev) return `<div class="delta">No prior ${label} to compare</div>`;
+  const d = (cur - prev) / prev * 100;
+  const dir = d >= 0 ? "up" : "down";
+  return `<div class="delta ${dir}">${d >= 0 ? "▲" : "▼"} ${Math.abs(d).toFixed(0)}% vs prior ${label}</div>`;
+}
+function kpi(label, value, deltaHtml = "") { return `<div class="card kpi"><div class="label">${label}</div><div class="value">${value}</div>${deltaHtml}</div>`; }
+
+/* ---------- Overview ---------- */
+function overview() {
+  const { cur, prev } = period(30);
+  const now = todayISO();
+  const openTasks = db.tasks.filter(t => t.status !== "Done");
+  const overdue = openTasks.filter(t => t.due < now);
+  const upcoming = db.content.filter(c => c.status !== "Published" && c.date >= now).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
+  const dueSoon = openTasks.sort((a, b) => a.due.localeCompare(b.due)).slice(0, 6);
+  const review = db.content.filter(c => c.status === "Attorney Review");
+  const engRate = pct(cur.eng, cur.reach);
+  const g = db.goals;
+  const monthStart = now.slice(0, 8) + "01";
+  const mtd = totals(db.content.filter(c => inRange(c, monthStart, now)));
+  const goal = (label, v, target) => `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between"><span>${label}</span><span class="muted">${fmt(v)} / ${fmt(target)}</span></div><div class="progress"><div style="width:${Math.min(100, pct(v, target))}%"></div></div></div>`;
+  // 30-day goals use trailing 30 days so the panel is meaningful early in a month
+  return `
+  <header class="page"><div><h1>Good ${greeting()}.</h1><div class="sub">Here is where Levacy Legal's marketing stands today, ${new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}.</div></div>
+    <div style="display:flex;gap:8px"><button class="btn ghost" onclick="editTask()">New task</button><button class="btn" onclick="editContent()">New content</button></div></header>
+  <div class="grid kpis">
+    ${kpi("Published · 30 days", fmt(cur.n), delta(cur.n, prev.n, "30 days"))}
+    ${kpi("Reach · 30 days", fmt(cur.reach), delta(cur.reach, prev.reach, "30 days"))}
+    ${kpi("Engagement rate", engRate.toFixed(1) + "%", `<div class="delta">${fmt(cur.eng)} engagements</div>`)}
+    ${kpi("Leads · 30 days", fmt(cur.leads), delta(cur.leads, prev.leads, "30 days"))}
+    ${kpi("Consultations booked", fmt(cur.consults), delta(cur.consults, prev.consults, "30 days"))}
+    ${kpi("Open tasks", fmt(openTasks.length), overdue.length ? `<div class="delta down">${overdue.length} overdue</div>` : `<div class="delta up">Nothing overdue</div>`)}
+  </div>
+  <div class="grid two">
+    <div class="card"><h2>Coming up</h2>
+      ${upcoming.length ? `<ul class="list">${upcoming.map(c => `<li class="row" onclick="editContent('${c.id}')" style="cursor:pointer"><span><b style="font-weight:500">${esc(c.title)}</b><br><span class="muted">${esc(c.channel)} · ${esc(c.format)}</span></span><span style="text-align:right;white-space:nowrap">${fmtDate(c.date)}<br><span class="pill ${cls(c.status)}">${c.status}</span></span></li>`).join("")}</ul>` : `<div class="empty">Nothing scheduled. A good moment to plan the next piece.</div>`}
+    </div>
+    <div class="grid" style="gap:16px">
+      <div class="card"><h2>Goals · trailing 30 days</h2>
+        ${goal("Pieces published", cur.n, g.published)}${goal("Reach", cur.reach, g.reach)}${goal("Leads", cur.leads, g.leads)}${goal("Consultations", cur.consults, g.consults)}
+        <button class="btn ghost" onclick="editGoals()" style="margin-top:4px">Adjust goals</button>
+        <div class="muted" style="font-size:12px;margin-top:8px">Month to date: ${mtd.n} published, ${fmt(mtd.leads)} leads.</div>
+      </div>
+      <div class="card"><h2>Awaiting attorney review</h2>
+        ${review.length ? `<ul class="list">${review.map(c => `<li style="cursor:pointer" onclick="editContent('${c.id}')"><span>${esc(c.title)}</span><span class="muted">${fmtDate(c.date)}</span></li>`).join("")}</ul>` : `<div class="muted">Nothing waiting on review.</div>`}
+      </div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px"><h2>Tasks due next</h2>
+    ${dueSoon.length ? `<table><thead><tr><th>Task</th><th>Owner</th><th>Priority</th><th>Status</th><th>Due</th></tr></thead><tbody>${dueSoon.map(taskRow).join("")}</tbody></table>` : `<div class="empty">All tasks are complete.</div>`}
+  </div>`;
+}
+function greeting() { const h = new Date().getHours(); return h < 12 ? "morning" : h < 17 ? "afternoon" : "evening"; }
+function taskRow(t) {
+  const od = t.status !== "Done" && t.due < todayISO();
+  return `<tr class="row" onclick="editTask('${t.id}')"><td>${esc(t.title)}</td><td>${esc(t.owner)}</td><td><span class="pill ${t.priority}">${t.priority}</span></td><td>${t.status}</td><td class="${od ? "overdue" : ""}">${fmtDate(t.due)}${od ? " · overdue" : ""}</td></tr>`;
+}
+
+/* ---------- Content ---------- */
+function contentView() {
+  const f = contentFilter;
+  let list = db.content.filter(c =>
+    (!f.q || (c.title + " " + c.notes).toLowerCase().includes(f.q.toLowerCase())) &&
+    (!f.channel || c.channel === f.channel) && (!f.status || c.status === f.status) && (!f.pillar || c.pillar === f.pillar));
+  list.sort((a, b) => {
+    const x = a[f.sort], y = b[f.sort];
+    return (typeof x === "number" || typeof y === "number" ? (+x || 0) - (+y || 0) : String(x).localeCompare(String(y))) * f.dir;
+  });
+  const opt = (arr, v, all) => `<option value="">${all}</option>` + arr.map(o => `<option ${o === v ? "selected" : ""}>${o}</option>`).join("");
+  const th = (k, l, num) => `<th data-sort="${k}" class="${num ? "num" : ""}">${l}${f.sort === k ? (f.dir > 0 ? " ↑" : " ↓") : ""}</th>`;
+  const byStatus = STATUSES.map(s => `${s}: ${db.content.filter(c => c.status === s).length}`).join(" · ");
+  return `
+  <header class="page"><div><h1>Content</h1><div class="sub">${db.content.length} pieces · ${byStatus}</div></div><button class="btn" onclick="editContent()">New content</button></header>
+  <div class="toolbar">
+    <input type="search" id="fq" placeholder="Search titles and notes" value="${esc(f.q)}">
+    <select id="fch">${opt(CHANNELS, f.channel, "All channels")}</select>
+    <select id="fst">${opt(STATUSES, f.status, "All statuses")}</select>
+    <select id="fpi">${opt(PILLARS, f.pillar, "All topics")}</select>
+  </div>
+  <div class="card" style="padding:6px 8px;overflow-x:auto">
+    ${list.length ? `<table id="ctable"><thead><tr>${th("title", "Title")}${th("channel", "Channel")}${th("status", "Status")}${th("date", "Date")}${th("reach", "Reach", 1)}${th("engagements", "Eng.", 1)}${th("clicks", "Clicks", 1)}${th("leads", "Leads", 1)}${th("consults", "Consults", 1)}</tr></thead><tbody>
+    ${list.map(c => `<tr class="row" onclick="editContent('${c.id}')"><td><div style="font-weight:500">${esc(c.title)}</div><div class="muted" style="font-size:12px">${esc(c.pillar)} · ${esc(c.format)}${!c.compliance && c.status !== "Idea" ? ` · <span style="color:var(--crit-ink)">compliance not confirmed</span>` : ""}</div></td><td>${esc(c.channel)}</td><td><span class="pill ${cls(c.status)}">${c.status}</span></td><td>${fmtDate(c.date)}</td>
+      <td class="num">${c.status === "Published" ? fmt(c.reach) : "—"}</td><td class="num">${c.status === "Published" ? fmt(c.engagements) : "—"}</td><td class="num">${c.status === "Published" ? fmt(c.clicks) : "—"}</td><td class="num">${c.status === "Published" ? fmt(c.leads) : "—"}</td><td class="num">${c.status === "Published" ? fmt(c.consults) : "—"}</td></tr>`).join("")}
+    </tbody></table>` : `<div class="empty">No content matches these filters.</div>`}
+  </div>`;
+}
+after.content = () => {
+  const bind = (id, key) => $(id).addEventListener(id === "#fq" ? "input" : "change", e => { contentFilter[key] = e.target.value; const pos = e.target.selectionStart; render(); if (id === "#fq") { const el = $("#fq"); el.focus(); el.setSelectionRange(pos, pos); } });
+  bind("#fq", "q"); bind("#fch", "channel"); bind("#fst", "status"); bind("#fpi", "pillar");
+  $("#ctable")?.querySelector("thead").addEventListener("click", e => {
+    const k = e.target.closest("th")?.dataset.sort; if (!k) return;
+    contentFilter.dir = contentFilter.sort === k ? -contentFilter.dir : (["title", "channel", "status"].includes(k) ? 1 : -1);
+    contentFilter.sort = k; render();
+  });
+};
+
+function editContent(id) {
+  const c = db.content.find(x => x.id === id) || { id: "", title: "", channel: CHANNELS[0], pillar: PILLARS[0], format: FORMATS[1], status: "Idea", owner: "Marketing", date: todayISO(), reach: 0, engagements: 0, clicks: 0, leads: 0, consults: 0, compliance: false, notes: "" };
+  const sel = (n, arr, v) => `<select name="${n}">${arr.map(o => `<option ${o === v ? "selected" : ""}>${o}</option>`).join("")}</select>`;
+  const linked = id ? db.tasks.filter(t => t.contentId === id) : [];
+  openDialog(`
+    <h2>${id ? "Edit content" : "New content"}</h2>
+    <div class="fields">
+      <label class="full">Title<input name="title" required value="${esc(c.title)}" placeholder="e.g. What to review before signing a commercial lease"></label>
+      <label>Channel${sel("channel", CHANNELS, c.channel)}</label>
+      <label>Format${sel("format", FORMATS, c.format)}</label>
+      <label>Topic${sel("pillar", PILLARS, c.pillar)}</label>
+      <label>Status${sel("status", STATUSES, c.status)}</label>
+      <label>Publish date<input type="date" name="date" value="${c.date}"></label>
+      <label>Owner<input name="owner" value="${esc(c.owner)}"></label>
+      <label>Reach / impressions<input type="number" min="0" name="reach" value="${c.reach}"></label>
+      <label>Engagements<input type="number" min="0" name="engagements" value="${c.engagements}"></label>
+      <label>Link clicks<input type="number" min="0" name="clicks" value="${c.clicks}"></label>
+      <label>Leads (inquiries)<input type="number" min="0" name="leads" value="${c.leads}"></label>
+      <label>Consultations booked<input type="number" min="0" name="consults" value="${c.consults}"></label>
+      <label class="full check"><input type="checkbox" name="compliance" ${c.compliance ? "checked" : ""}> Attorney has reviewed for Florida Bar advertising rules (disclaimer, no guarantees, no unsupported claims)</label>
+      <label class="full">Notes<textarea name="notes" placeholder="Key message, call to action, links">${esc(c.notes)}</textarea></label>
+    </div>
+    ${linked.length ? `<div style="margin-top:12px" class="muted">Linked tasks: ${linked.map(t => `${esc(t.title)} (${t.status})`).join("; ")}</div>` : ""}
+    <div class="actions"><div>${id ? `<button type="button" class="btn danger" onclick="removeItem('content','${id}')">Delete</button>` : ""}</div>
+    <div style="display:flex;gap:8px"><button type="button" class="btn ghost" onclick="closeDialog()">Cancel</button><button class="btn" value="save">Save</button></div></div>`,
+    data => {
+      const rec = { ...c, ...data, compliance: !!data.compliance };
+      ["reach", "engagements", "clicks", "leads", "consults"].forEach(k => rec[k] = +rec[k] || 0);
+      if (["Scheduled", "Published"].includes(rec.status) && !rec.compliance && !confirm("This piece is marked " + rec.status + " but attorney compliance review is not confirmed. Save anyway?")) return false;
+      if (id) Object.assign(c, rec); else db.content.push({ ...rec, id: uid() });
+    });
+}
+
+/* ---------- Calendar ---------- */
+function calendar() {
+  const y = calMonth.getFullYear(), m = calMonth.getMonth();
+  const start = new Date(y, m, 1 - new Date(y, m, 1).getDay());
+  const now = todayISO();
+  const cells = [];
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const items = db.content.filter(c => c.date === iso).map(c => `<span class="ev ${cls(c.status)}" title="${esc(c.title)} · ${c.channel} · ${c.status}" onclick="editContent('${c.id}')">${esc(c.title)}</span>`);
+    const tasks = db.tasks.filter(t => t.due === iso && t.status !== "Done").map(t => `<span class="ev task" title="Task: ${esc(t.title)}" onclick="editTask('${t.id}')">☐ ${esc(t.title)}</span>`);
+    cells.push(`<div class="day ${d.getMonth() !== m ? "out" : ""} ${iso === now ? "today" : ""}"><div class="d">${d.getDate()}</div>${items.join("")}${tasks.join("")}</div>`);
+  }
+  return `
+  <header class="page"><div><h1>Calendar</h1><div class="sub">Content by publish date, with open tasks by due date.</div></div>
+  <div style="display:flex;gap:8px;align-items:center"><button class="btn ghost" onclick="shiftMonth(-1)">←</button><b style="min-width:150px;text-align:center;font-family:var(--serif);font-size:17px;color:var(--navy)">${calMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</b><button class="btn ghost" onclick="shiftMonth(1)">→</button><button class="btn ghost" onclick="shiftMonth(0)">Today</button></div></header>
+  <div class="cal">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => `<div class="dow">${d}</div>`).join("")}${cells.join("")}</div>
+  <div class="legend"><span><i style="background:var(--good)"></i>Published</span><span><i style="background:#1b64be"></i>Scheduled</span><span><i style="background:var(--gold)"></i>Attorney review</span><span><i style="background:var(--navy)"></i>Idea / drafting</span><span><i style="background:#8a8a8a"></i>Task due</span></div>`;
+}
+function shiftMonth(n) { calMonth = n ? new Date(calMonth.getFullYear(), calMonth.getMonth() + n, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1); render(); }
+
+/* ---------- Tasks ---------- */
+function tasksView() {
+  const now = todayISO();
+  const col = s => {
+    const items = db.tasks.filter(t => t.status === s).sort((a, b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority) || a.due.localeCompare(b.due));
+    return `<div class="col" data-status="${s}"><h3>${s}<span>${items.length}</span></h3>${items.map(t => {
+      const od = s !== "Done" && t.due < now;
+      const linked = db.content.find(c => c.id === t.contentId);
+      return `<div class="task" draggable="true" data-id="${t.id}" onclick="editTask('${t.id}')"><div class="t">${esc(t.title)}</div>
+        ${linked ? `<div class="muted" style="font-size:12px;margin-top:3px">↳ ${esc(linked.title)}</div>` : ""}
+        <div class="meta"><span class="pill ${t.priority}">${t.priority}</span><span>${esc(t.owner)}</span><span class="${od ? "overdue" : ""}">Due ${fmtDate(t.due)}${od ? " · overdue" : ""}</span></div></div>`;
+    }).join("")}</div>`;
+  };
+  const open = db.tasks.filter(t => t.status !== "Done");
+  return `<header class="page"><div><h1>Tasks</h1><div class="sub">${open.length} open · ${open.filter(t => t.due < now).length} overdue · drag cards between columns to update status.</div></div><button class="btn" onclick="editTask()">New task</button></header>
+  <div class="board">${TASK_STATUSES.map(col).join("")}</div>`;
+}
+after.tasks = () => {
+  let dragId = null;
+  document.querySelectorAll(".task").forEach(el => el.addEventListener("dragstart", e => { dragId = el.dataset.id; e.dataTransfer.effectAllowed = "move"; }));
+  document.querySelectorAll(".col").forEach(col => {
+    col.addEventListener("dragover", e => { e.preventDefault(); col.classList.add("drop"); });
+    col.addEventListener("dragleave", () => col.classList.remove("drop"));
+    col.addEventListener("drop", e => { e.preventDefault(); const t = db.tasks.find(x => x.id === dragId); if (t) { t.status = col.dataset.status; save(); render(); } });
+  });
+};
+function editTask(id) {
+  const t = db.tasks.find(x => x.id === id) || { id: "", title: "", status: "To Do", priority: "Medium", owner: "Marketing", due: addDays(7), contentId: "", notes: "" };
+  const sel = (n, arr, v) => `<select name="${n}">${arr.map(o => `<option ${o === v ? "selected" : ""}>${o}</option>`).join("")}</select>`;
+  openDialog(`
+    <h2>${id ? "Edit task" : "New task"}</h2>
+    <div class="fields">
+      <label class="full">Task<input name="title" required value="${esc(t.title)}" placeholder="e.g. Attorney sign-off on LLC article"></label>
+      <label>Status${sel("status", TASK_STATUSES, t.status)}</label>
+      <label>Priority${sel("priority", PRIORITIES, t.priority)}</label>
+      <label>Owner<input name="owner" value="${esc(t.owner)}"></label>
+      <label>Due date<input type="date" name="due" value="${t.due}"></label>
+      <label class="full">Related content<select name="contentId"><option value="">None</option>${db.content.map(c => `<option value="${c.id}" ${c.id === t.contentId ? "selected" : ""}>${esc(c.title)}</option>`).join("")}</select></label>
+      <label class="full">Notes<textarea name="notes">${esc(t.notes)}</textarea></label>
+    </div>
+    <div class="actions"><div>${id ? `<button type="button" class="btn danger" onclick="removeItem('tasks','${id}')">Delete</button>` : ""}</div>
+    <div style="display:flex;gap:8px"><button type="button" class="btn ghost" onclick="closeDialog()">Cancel</button><button class="btn" value="save">Save</button></div></div>`,
+    data => { if (id) Object.assign(t, data); else db.tasks.push({ ...t, ...data, id: uid() }); });
+}
+
+/* ---------- Metrics ---------- */
+function metrics() {
+  const from = addDays(-metricRange), now = todayISO();
+  const pub = db.content.filter(c => inRange(c, from, now));
+  const T = totals(pub);
+  const { prev } = period(metricRange);
+  // monthly trend — last 6 months, always
+  const months = [];
+  for (let i = 5; i >= 0; i--) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); months.push(d.toISOString().slice(0, 7)); }
+  const monthly = months.map(mk => ({ k: mk, ...totals(db.content.filter(c => c.status === "Published" && monthKey(c.date) === mk)) }));
+  // by channel
+  const byCh = CHANNELS.map(ch => ({ ch, ...totals(pub.filter(c => c.channel === ch)) })).filter(x => x.n);
+  const byPillar = PILLARS.map(p => ({ p, ...totals(pub.filter(c => c.pillar === p)) })).filter(x => x.n);
+  const top = [...pub].sort((a, b) => (b.leads - a.leads) || (b.engagements - a.engagements)).slice(0, 8);
+  const rng = [30, 90, 180, 365].map(d => `<option value="${d}" ${d === metricRange ? "selected" : ""}>Last ${d} days</option>`).join("");
+  const label = metricRange + " days";
+  const funnel = [["Reach", T.reach], ["Engagements", T.eng], ["Link clicks", T.clicks], ["Leads", T.leads], ["Consultations", T.consults]];
+  return `
+  <header class="page"><div><h1>Metrics</h1><div class="sub">Performance of published content. Update numbers on each piece from its platform's analytics.</div></div>
+  <div class="toolbar" style="margin:0"><select id="mrange">${rng}</select></div></header>
+  <div class="grid kpis">
+    ${kpi("Pieces published", fmt(T.n), delta(T.n, prev.n, label))}
+    ${kpi("Reach", fmt(T.reach), delta(T.reach, prev.reach, label))}
+    ${kpi("Engagement rate", pct(T.eng, T.reach).toFixed(1) + "%", `<div class="delta">${fmt(T.eng)} engagements</div>`)}
+    ${kpi("Click-through rate", pct(T.clicks, T.reach).toFixed(1) + "%", `<div class="delta">${fmt(T.clicks)} clicks</div>`)}
+    ${kpi("Leads", fmt(T.leads), delta(T.leads, prev.leads, label))}
+    ${kpi("Lead → consult", pct(T.consults, T.leads).toFixed(0) + "%", `<div class="delta">${fmt(T.consults)} consultations</div>`)}
+  </div>
+  <div class="grid two">
+    <div class="card"><h2>Leads by month</h2><div class="muted" style="margin:-6px 0 8px;font-size:12px">Last six months, all channels</div>${lineChart(monthly)}</div>
+    <div class="card"><h2>Funnel · ${label}</h2><table><thead><tr><th>Stage</th><th class="num">Count</th><th class="num">From prior step</th></tr></thead><tbody>${funnel.map(([l, v], i) => `<tr><td>${l}</td><td class="num">${fmt(v)}</td><td class="num muted">${i ? pct(v, funnel[i - 1][1]).toFixed(1) + "%" : "—"}</td></tr>`).join("")}</tbody></table><div class="muted" style="font-size:12px;margin-top:10px">Reach to consultation: ${pct(T.consults, T.reach).toFixed(2)}%</div></div>
+  </div>
+  <div class="grid two" style="margin-top:16px">
+    <div class="card"><h2>Leads by channel · ${label}</h2>${byCh.length ? hbars(byCh.sort((a, b) => b.leads - a.leads).map(x => ({ label: x.ch, value: x.leads, text: fmt(x.leads), tip: `${x.ch}: ${x.leads} leads from ${x.n} pieces, ${fmt(x.reach)} reach` }))) : `<div class="empty">No published content in this range.</div>`}</div>
+    <div class="card"><h2>Leads by topic · ${label}</h2>${byPillar.length ? hbars(byPillar.sort((a, b) => b.leads - a.leads).map(x => ({ label: x.p, value: x.leads, text: fmt(x.leads), tip: `${x.p}: ${x.leads} leads, ${x.consults} consultations` }))) : `<div class="empty">No published content in this range.</div>`}</div>
+  </div>
+  <div class="card" style="margin-top:16px;overflow-x:auto"><h2>Top performing content · ${label}</h2>
+    ${top.length ? `<table><thead><tr><th>Title</th><th>Channel</th><th>Date</th><th class="num">Reach</th><th class="num">Eng. rate</th><th class="num">Leads</th><th class="num">Consults</th></tr></thead><tbody>
+    ${top.map(c => `<tr class="row" onclick="editContent('${c.id}')"><td>${esc(c.title)}</td><td>${esc(c.channel)}</td><td>${fmtDate(c.date)}</td><td class="num">${fmt(c.reach)}</td><td class="num">${pct(c.engagements, c.reach).toFixed(1)}%</td><td class="num">${fmt(c.leads)}</td><td class="num">${fmt(c.consults)}</td></tr>`).join("")}
+    </tbody></table>` : `<div class="empty">No published content in this range.</div>`}
+  </div>
+  <details style="margin-top:16px"><summary class="muted" style="cursor:pointer">Monthly figures as a table</summary>
+    <div class="card" style="margin-top:8px"><table><thead><tr><th>Month</th><th class="num">Published</th><th class="num">Reach</th><th class="num">Engagements</th><th class="num">Clicks</th><th class="num">Leads</th><th class="num">Consults</th></tr></thead><tbody>
+    ${monthly.map(m => `<tr><td>${monthLabel(m.k, true)}</td><td class="num">${m.n}</td><td class="num">${fmt(m.reach)}</td><td class="num">${fmt(m.eng)}</td><td class="num">${fmt(m.clicks)}</td><td class="num">${fmt(m.leads)}</td><td class="num">${fmt(m.consults)}</td></tr>`).join("")}
+    </tbody></table></div></details>`;
+}
+after.metrics = () => {
+  $("#mrange").addEventListener("change", e => { metricRange = +e.target.value; render(); });
+  bindTips();
+};
+function monthLabel(k, long) { return new Date(k + "-15").toLocaleDateString(undefined, long ? { month: "long", year: "numeric" } : { month: "short" }); }
+
+function lineChart(data) {
+  const W = 560, H = 220, L = 34, R = 20, Tp = 14, B = 26;
+  const max = Math.max(4, ...data.map(d => d.leads));
+  const step = Math.ceil(max / 4);
+  const top = step * 4;
+  const x = i => L + i * (W - L - R) / (data.length - 1);
+  const y = v => Tp + (H - Tp - B) * (1 - v / top);
+  let g = "";
+  for (let i = 0; i <= 4; i++) { const v = step * i; g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${i ? "var(--grid)" : "var(--axis)"}" stroke-width="1"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`; }
+  const pts = data.map((d, i) => `${x(i)},${y(d.leads)}`).join(" ");
+  const marks = data.map((d, i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === data.length - 1 ? "end" : "middle"}">${monthLabel(d.k)}${i === data.length - 1 ? " (to date)" : ""}</text>
+    <circle cx="${x(i)}" cy="${y(d.leads)}" r="4" fill="var(--series-1)" stroke="#fff" stroke-width="2"/>
+    <rect x="${x(i) - (W - L - R) / (data.length - 1) / 2}" y="${Tp}" width="${(W - L - R) / (data.length - 1)}" height="${H - Tp - B}" fill="transparent" data-tip="${monthLabel(d.k, true)}: ${d.leads} leads · ${d.consults} consultations · ${d.n} published"/>`).join("");
+  const last = data[data.length - 1];
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Leads by month">${g}<polyline points="${pts}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/>${marks}
+    <text x="${x(data.length - 1) - 10}" y="${y(last.leads) + 4}" text-anchor="end" style="fill:var(--ink);font-weight:600">${last.leads}</text></svg>`;
+}
+function hbars(rows) {
+  const max = Math.max(1, ...rows.map(r => r.value));
+  return rows.map(r => `<div class="bar-row" data-tip="${esc(r.tip || r.label + ": " + r.text)}"><span style="font-size:13px">${esc(r.label)}</span><div class="bar-track"><div class="bar" style="width:${r.value / max * 100}%"></div></div><span class="num" style="text-align:right;font-variant-numeric:tabular-nums">${r.text}</span></div>`).join("");
+}
+function bindTips() {
+  const tip = $("#tip");
+  document.querySelectorAll("[data-tip]").forEach(el => {
+    el.addEventListener("mousemove", e => { tip.textContent = el.dataset.tip; tip.style.opacity = 1; tip.style.left = e.clientX + 14 + "px"; tip.style.top = e.clientY + 12 + "px"; });
+    el.addEventListener("mouseleave", () => tip.style.opacity = 0);
+  });
+}
+
+/* ---------- Voice & Compliance ---------- */
+const RULES = [
+  { re: /\bguarantee[ds]?\b|\bwe will win\b|\bwin your case\b|\bpromise\b/i, sev: "crit", msg: "Promises a result. Florida Bar rules prohibit statements that create unjustified expectations." },
+  { re: /\b(expert|specialist|specializ(e|es|ing)|specialty)\b/i, sev: "crit", msg: "“Expert” or “specialist” may be used only with Florida Bar board certification in that area." },
+  { re: /\b(best|top|#1|number one|leading|premier)\b/i, sev: "crit", msg: "Comparative or superlative claim. It must be objectively verifiable, or it should be removed." },
+  { re: /\b(aggressive|fight for you|bulldog|pit ?bull|tough)\b/i, sev: "warn", msg: "Combative language is off-brand. Levacy's tone is calm, steady counsel." },
+  { re: /\b(cheap|bargain|discount|lowest price)\b/i, sev: "warn", msg: "Price-led language undercuts the firm's positioning. Describe value and clarity instead." },
+  { re: /!{1,}/, sev: "warn", msg: "Exclamation points read as sales copy. Use them rarely, if at all." },
+  { re: /\b(hereinafter|heretofore|whereas|aforementioned|pursuant to|notwithstanding)\b/i, sev: "warn", msg: "Legalese. Say it plainly. Readers should not need a lawyer to read our marketing." },
+  { re: /\b(testimonial|5[- ]star|client says|“.*” ?[-–—] ?[A-Z])/i, sev: "warn", msg: "Testimonials must be real, typical, not about past results without context, and attorney-reviewed." },
+  { re: /\b(act now|limited time|don'?t wait|hurry)\b/i, sev: "warn", msg: "Pressure tactics are off-brand and can be misleading. Invite, don't push." },
+];
+function checkCopy(text) {
+  if (!text.trim()) return "";
+  const out = [];
+  RULES.forEach(r => { const m = text.match(r.re); if (m) out.push(`<div class="flag ${r.sev}"><b>“${esc(m[0])}”</b>: ${r.msg}</div>`); });
+  const sentences = text.split(/(?<=[.!?])\s+/).filter(s => s.trim());
+  const long = sentences.filter(s => s.split(/\s+/).length > 28);
+  if (long.length) out.push(`<div class="flag warn">${long.length} sentence${long.length > 1 ? "s run" : " runs"} over 28 words. Break ${long.length > 1 ? "them" : "it"} up for clarity.</div>`);
+  const legalish = /\b(legal|attorney|law|lawyer|deed|contract|LLC|closing|case)\b/i.test(text);
+  if (legalish && !/not legal advice|attorney advertising|does not create an attorney|general information/i.test(text))
+    out.push(`<div class="flag warn">Add the standard disclaimer: “This content is for general information only and is not legal advice. Reading it does not create an attorney-client relationship.”</div>`);
+  const we = (text.match(/\b(we|our|us)\b/gi) || []).length, you = (text.match(/\b(you|your)\b/gi) || []).length;
+  if (we > you * 2 && we > 3) out.push(`<div class="flag warn">Copy is mostly about the firm (“we/our” ${we}×, “you/your” ${you}×). Lead with the reader's question.</div>`);
+  if (!out.length) out.push(`<div class="flag ok">No issues found. Still route through attorney review before publishing.</div>`);
+  return out.join("");
+}
+function voice() {
+  const ex = (no, yes) => `<div class="rewrite"><div class="no"><b>Instead of</b>${no}</div><div class="yes"><b>Write</b>${yes}</div></div>`;
+  return `
+  <header class="page"><div><h1>Voice &amp; Compliance</h1><div class="sub">How Levacy Legal sounds, and what every piece must clear before it goes out.</div></div><div class="tagline">Clear counsel. Steady hands. Every detail considered.</div></header>
+  <div class="grid voice">
+    <div class="card"><h2>Who we are speaking to</h2>
+      <p>Florida property owners, investors, builders, lenders, and business owners making a transaction that matters to them. They are capable people who want a clear path, not a lecture.</p>
+      <p class="muted">Our job in every piece: explain the issue, name what to watch for, and show that Levacy handles the details so they don't have to.</p></div>
+    <div class="card"><h2>Our tone</h2><ul>
+      <li><b>Assured, not loud.</b> Calm confidence earned by preparation. No hype.</li>
+      <li><b>Plain-spoken.</b> Precise legal substance in everyday language. Define any term we must use.</li>
+      <li><b>Client-first.</b> Lead with the reader's question and what it means for them.</li>
+      <li><b>Warm and professional.</b> Approachable and courteous, never casual or flippant.</li>
+      <li><b>Careful.</b> Every claim is accurate and supportable. When it depends, we say so.</li></ul></div>
+    <div class="card"><h2>Style rules</h2><ul>
+      <li>Short sentences: aim for 20 words or fewer, with a hard limit of 28.</li>
+      <li>Active voice. “We review the title,” not “The title is reviewed.”</li>
+      <li>Headlines state the benefit or the question: “What to check before you sign.”</li>
+      <li>One idea per post. One clear call to action: “Schedule a consultation.”</li>
+      <li>Sentence-case headlines. Exclamation points rarely, if ever. No emoji in LinkedIn or email.</li>
+      <li>Say “Florida,” “Tampa Bay,” and the specific transaction. Local and concrete beats generic.</li></ul></div>
+  </div>
+  <div class="grid two" style="margin-top:16px">
+    <div class="card"><h2>Rewrites</h2>
+      ${ex("We are the best real estate lawyers in Tampa and we guarantee a smooth closing!", "Closings go smoothly when the details are handled early. Here's what we review before every Tampa Bay closing.")}
+      ${ex("Pursuant to Florida statutes, a quitclaim deed conveys whatever interest the grantor may hold.", "A quitclaim deed transfers whatever ownership the seller has. Nothing more, and with no promises about the title.")}
+      ${ex("Need an LLC? Act now. Cheap, fast filings!", "Starting a business? Here are the five steps to forming a Florida LLC, and where an operating agreement protects you.")}
+      ${ex("Our aggressive team will fight for you.", "We prepare thoroughly so you can move forward with confidence.")}
+    </div>
+    <div class="card"><h2>Tone &amp; compliance check</h2>
+      <p class="muted" style="margin-top:-4px">Paste draft copy to flag off-brand phrasing and common Florida Bar advertising issues. This is a first pass, not a substitute for attorney review.</p>
+      <textarea class="checker" id="checker" placeholder="Paste a caption, article intro, or email here…"></textarea>
+      <div id="checkOut"></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px"><h2>Pre-publish checklist (Florida Bar Rules 4-7)</h2>
+    <ul class="list">
+      <li><span>Includes the disclaimer: general information only, not legal advice, no attorney-client relationship.</span></li>
+      <li><span>No guarantees or predictions of outcome. Past results are not presented as typical.</span></li>
+      <li><span>No “expert” or “specialist” unless board-certified. No unverifiable superlatives (“best,” “top”).</span></li>
+      <li><span>Testimonials and reviews are genuine, attorney-approved, and not about results without context.</span></li>
+      <li><span>Images and dramatizations are not misleading. Any actor or stock image is not presented as a client.</span></li>
+      <li><span>Firm name and office location (Tampa) appear where required. Contact details are current.</span></li>
+      <li><span>Facts, statutes, and deadlines verified. No client names or identifying details without written consent.</span></li>
+      <li><span>Attorney review is recorded on the content item before it is Scheduled or Published.</span></li>
+    </ul></div>`;
+}
+after.voice = () => { $("#checker").addEventListener("input", e => $("#checkOut").innerHTML = checkCopy(e.target.value)); };
+
+/* ---------- Goals ---------- */
+function editGoals() {
+  const g = db.goals;
+  openDialog(`<h2>Goals · trailing 30 days</h2><div class="fields">
+    <label>Pieces published<input type="number" min="0" name="published" value="${g.published}"></label>
+    <label>Reach<input type="number" min="0" name="reach" value="${g.reach}"></label>
+    <label>Leads<input type="number" min="0" name="leads" value="${g.leads}"></label>
+    <label>Consultations<input type="number" min="0" name="consults" value="${g.consults}"></label></div>
+    <div class="actions"><div></div><div style="display:flex;gap:8px"><button type="button" class="btn ghost" onclick="closeDialog()">Cancel</button><button class="btn" value="save">Save</button></div></div>`,
+    data => { Object.keys(data).forEach(k => g[k] = +data[k] || 0); });
+}
+
+/* ---------- Dialog ---------- */
+let onSave = null;
+function openDialog(html, cb) { $("#dlgForm").innerHTML = html; onSave = cb; $("#dlg").showModal(); }
+function closeDialog() { $("#dlg").close(); }
+$("#dlgForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const fd = new FormData(e.target), data = {};
+  for (const [k, v] of fd.entries()) data[k] = v;
+  if (onSave && onSave(data) === false) return;
+  save(); closeDialog(); render();
+});
+function removeItem(kind, id) {
+  if (!confirm("Delete this item? This cannot be undone.")) return;
+  db[kind] = db[kind].filter(x => x.id !== id);
+  if (kind === "content") db.tasks.forEach(t => { if (t.contentId === id) t.contentId = ""; });
+  save(); closeDialog(); render();
+}
+
+/* ---------- Import / export ---------- */
+function download(name, text, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); URL.revokeObjectURL(a.href); }
+$("#exportBtn").onclick = () => download(`levacy-marketing-${todayISO()}.json`, JSON.stringify(db, null, 2), "application/json");
+$("#csvBtn").onclick = () => {
+  const cols = ["title", "channel", "pillar", "format", "status", "date", "owner", "reach", "engagements", "clicks", "leads", "consults", "compliance", "notes"];
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  download(`levacy-content-${todayISO()}.csv`, [cols.join(","), ...db.content.map(c => cols.map(k => q(c[k])).join(","))].join("\n"), "text/csv");
+};
+$("#importBtn").onclick = () => $("#importFile").click();
+$("#importFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const d = JSON.parse(await f.text()); if (!Array.isArray(d.content) || !Array.isArray(d.tasks)) throw 0; db = { goals: sample().goals, ...d }; save(); render(); }
+  catch { alert("That file isn't a Marketing Hub export."); }
+  e.target.value = "";
+};
+$("#resetBtn").onclick = () => { if (confirm("Replace all data with the sample set?")) { db = sample(); save(); render(); } };
+
+render();
+</script>
+</body>
+</html>
