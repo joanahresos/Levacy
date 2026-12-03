@@ -17,6 +17,7 @@
     --ink: #191919;
     --ink-2: #5f6368;
     --line: #e4e0d8;
+    --field: #b9b1a3;
     --grid: #ebe8e2;
     --axis: #c2c2c2;
     --series-1: var(--gold-deep);
@@ -41,17 +42,21 @@
   nav button.active { background: var(--charcoal-2); color: #fff; box-shadow: inset 3px 0 0 var(--gold-bright); }
   nav .count { font-size: 12px; color: var(--gold-bright); }
   aside .foot { margin-top: auto; font-size: 12px; color: #9a958c; }
-  aside .foot button { background: none; border: 1px solid #4a4a4a; color: #cfcac0; border-radius: 6px; padding: 5px 8px; margin: 4px 4px 0 0; cursor: pointer; font-size: 12px; }
+  aside .foot button:hover { border-color: var(--gold-bright); color: #fff; }
+  aside .foot button { background: #2e2e2e; border: 1px solid #6a655c; color: #f2eee6; border-radius: 6px; padding: 5px 8px; margin: 4px 4px 0 0; cursor: pointer; font-size: 12px; }
   main { padding: 28px 36px 60px; max-width: 1280px; width: 100%; }
   header.page { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
   h1 { font-family: var(--serif); font-weight: 500; font-size: 28px; margin: 0; color: var(--charcoal); }
   h2 { font-family: var(--serif); font-weight: 500; font-size: 18px; margin: 0 0 12px; color: var(--charcoal); }
   .sub { color: var(--ink-2); margin-top: 4px; }
-  .btn { background: var(--charcoal); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  .btn { background: var(--charcoal); color: #fff; border: 1px solid var(--charcoal); border-radius: 8px; padding: 8px 14px; cursor: pointer; }
   .btn:hover { background: var(--charcoal-2); }
-  .btn.ghost { background: transparent; color: var(--charcoal); border: 1px solid var(--line); }
-  .btn.ghost:hover { background: #fff; }
-  .btn.danger { background: transparent; color: var(--crit-ink); border: 1px solid #f0c9c9; }
+  .btn.ghost { background: #fff; color: var(--charcoal); border: 1px solid var(--field); font-weight: 500; }
+  .btn.ghost:hover { background: var(--gold-soft); border-color: var(--gold-deep); }
+  .btn.danger { background: #fff; color: var(--crit-ink); border: 1px solid #d98a8a; }
+  .btn.danger:hover { background: var(--crit-bg); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn:focus-visible, .gold-btn:focus-visible, aside button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: 2px; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
   .grid { display: grid; gap: 16px; }
   .kpis { grid-template-columns: repeat(6, 1fr); margin-bottom: 16px; }
@@ -80,7 +85,7 @@
   .pill.Low { background: #ecebe8; color: #3a3a3a; }
   .muted { color: var(--ink-2); }
   .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
-  .toolbar input, .toolbar select { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: #fff; }
+  .toolbar input, .toolbar select { border: 1px solid var(--field); border-radius: 8px; padding: 7px 10px; background: #fff; }
   .toolbar input[type=search] { min-width: 240px; }
   .board { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 14px; overflow-x: auto; }
   .col { background: #efece5; border-radius: var(--radius); padding: 12px; min-height: 300px; }
@@ -109,7 +114,7 @@
   .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
   .fields label.full { grid-column: 1 / -1; }
-  .fields input, .fields select, .fields textarea { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 14px; color: var(--ink); }
+  .fields input, .fields select, .fields textarea { border: 1px solid var(--field); border-radius: 8px; padding: 8px 10px; font-size: 14px; color: var(--ink); }
   .fields textarea { min-height: 80px; resize: vertical; }
   .check { flex-direction: row !important; align-items: center; gap: 8px !important; color: var(--ink) !important; font-size: 14px !important; }
   .actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 18px; }
@@ -129,7 +134,7 @@
   .rewrite .no { background: var(--crit-bg); }
   .rewrite .yes { background: var(--good-bg); }
   .rewrite b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
-  textarea.checker { width: 100%; min-height: 140px; border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  textarea.checker { width: 100%; min-height: 140px; border: 1px solid var(--field); border-radius: 8px; padding: 10px; }
   .flag { padding: 8px 10px; border-radius: 8px; margin-top: 6px; font-size: 13px; }
   .flag.crit { background: var(--crit-bg); color: var(--crit-ink); }
   .flag.warn { background: var(--warn-bg); color: var(--warn-ink); }
@@ -181,6 +186,7 @@ const PILLARS = ["Real Estate Transactions", "Business Formation", "Commercial L
 const ACCOUNTS = [
   { ch: "LinkedIn", handle: "@attorneybishoy", url: "https://www.linkedin.com/in/attorneybishoy" },
   { ch: "Instagram", handle: "@attorneybishoy", url: "https://www.instagram.com/attorneybishoy" },
+  { ch: "Website / Blog", name: "Website", handle: "levacylegal.com", url: "https://levacylegal.com", noImport: true },
 ];
 const FORMATS = ["Article", "Post", "Carousel", "Short video", "Newsletter", "Guide / PDF", "Event"];
 const STATUSES = ["Idea", "Drafting", "Attorney Review", "Scheduled", "Published"];
@@ -275,7 +281,7 @@ const VIEWS = [
 ];
 function renderAccounts() {
   const imp = db.imports || {};
-  $("#accts").innerHTML = `<div class="h">Accounts</div>${ACCOUNTS.map(a => `<a class="acct" href="${a.url}" target="_blank" rel="noopener">${a.ch} <small>${a.handle} · ${imp[a.ch] ? "updated " + fmtDate(imp[a.ch].at) : "not imported"}</small></a>`).join("")}
+  $("#accts").innerHTML = `<div class="h">Accounts</div>${ACCOUNTS.map(a => `<a class="acct" href="${a.url}" target="_blank" rel="noopener">${a.name || a.ch} <small>${a.handle}${a.noImport ? "" : " · " + (imp[a.ch] ? "updated " + fmtDate(imp[a.ch].at) : "not imported")}</small></a>`).join("")}
     <button class="gold-btn" onclick="importAnalytics()">Import analytics</button>`;
 }
 function renderNav() {
@@ -632,7 +638,7 @@ function voice() {
       <li>Short sentences: aim for 20 words or fewer, with a hard limit of 28.</li>
       <li>Active voice. “We review the title,” not “The title is reviewed.”</li>
       <li>Headlines state the benefit or the question: “What to check before you sign.”</li>
-      <li>One idea per post. One clear call to action: “Schedule a consultation.”</li>
+      <li>One idea per post. One clear call to action: “Schedule a consultation at levacylegal.com.”</li>
       <li>Sentence-case headlines. Exclamation points rarely, if ever. No emoji in LinkedIn or email.</li>
       <li>Say “Florida,” “Tampa Bay,” and the specific transaction. Local and concrete beats generic.</li></ul></div>
   </div>
@@ -656,7 +662,7 @@ function voice() {
       <li><span>No “expert” or “specialist” unless board-certified. No unverifiable superlatives (“best,” “top”).</span></li>
       <li><span>Testimonials and reviews are genuine, attorney-approved, and not about results without context.</span></li>
       <li><span>Images and dramatizations are not misleading. Any actor or stock image is not presented as a client.</span></li>
-      <li><span>Firm name and office location (Tampa) appear where required. Contact details are current.</span></li>
+      <li><span>Firm name and office location (Tampa) appear where required. Contact details are current, and links point to levacylegal.com.</span></li>
       <li><span>Facts, statutes, and deadlines verified. No client names or identifying details without written consent.</span></li>
       <li><span>Attorney review is recorded on the content item before it is Scheduled or Published.</span></li>
     </ul></div>`;
@@ -789,7 +795,7 @@ function importAnalytics(preset = "LinkedIn") {
   let posts = [], fileName = "";
   openDialog(`<h2>Import analytics</h2>
     <div class="fields">
-      <label>Channel<select name="ch" id="impCh">${ACCOUNTS.map(a => `<option ${a.ch === preset ? "selected" : ""}>${a.ch}</option>`).join("")}</select></label>
+      <label>Channel<select name="ch" id="impCh">${ACCOUNTS.filter(a => !a.noImport).map(a => `<option ${a.ch === preset ? "selected" : ""}>${a.ch}</option>`).join("")}</select></label>
       <label>Export file (.xlsx or .csv)<input type="file" id="impFile" accept=".csv,.xlsx,.xls"></label>
     </div>
     <div id="impHelp" style="margin-top:14px;font-size:13px"></div>
