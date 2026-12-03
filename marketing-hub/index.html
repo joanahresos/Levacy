@@ -158,6 +158,7 @@
 </div>
 
 <dialog id="dlg"><form id="dlgForm" method="dialog"></form></dialog>
+<dialog id="ask"><form id="askForm" method="dialog" style="padding:22px 24px"></form></dialog>
 <div class="tip" id="tip"></div>
 
 <script>
@@ -230,7 +231,20 @@ function sample() {
 /* ---------- State ---------- */
 let db;
 try { db = JSON.parse(localStorage.getItem(STORE)) || sample(); } catch { db = sample(); }
-const save = () => localStorage.setItem(STORE, JSON.stringify(db));
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(db)); } catch {} };
+/* In-page confirm/notice: native confirm(), alert() and downloads are blocked in sandboxed viewers. */
+function ask(msg, onYes, yesLabel = "Continue") {
+  $("#askForm").innerHTML = `<p style="margin:0 0 18px;font-size:15px">${esc(msg)}</p><div class="actions" style="justify-content:flex-end">${onYes ? `<button type="button" class="btn ghost" id="askNo">Cancel</button>` : ""}<button type="button" class="btn" id="askYes">${onYes ? esc(yesLabel) : "OK"}</button></div>`;
+  const d = $("#ask"); d.showModal();
+  $("#askYes").onclick = () => { d.close(); onYes?.(); };
+  if (onYes) $("#askNo").onclick = () => d.close();
+}
+function showExport(title, text, fname, type) {
+  openDialog(`<h2>${esc(title)}</h2><textarea readonly style="width:100%;min-height:260px;border:1px solid var(--line);border-radius:8px;padding:10px;font:12px/1.4 ui-monospace,monospace">${esc(text)}</textarea>
+    <div class="actions">${window.top === window ? `<button type="button" class="btn ghost" id="dlBtn">Download file</button>` : `<span class="muted" style="font-size:12px">Copy, then paste into a file or spreadsheet.</span>`}<div style="display:flex;gap:8px;align-items:center"><span class="muted" id="copyMsg"></span><button type="button" class="btn ghost" onclick="closeDialog()">Close</button><button type="button" class="btn" id="copyBtn">Copy</button></div></div>`, () => {});
+  $("#copyBtn").onclick = async () => { try { await navigator.clipboard.writeText(text); $("#copyMsg").textContent = "Copied."; } catch { const t = $("#dlgForm textarea"); t.select(); $("#copyMsg").textContent = "Press Ctrl/Cmd + C to copy."; } };
+  if ($("#dlBtn")) $("#dlBtn").onclick = () => { try { download(fname, text, type); } catch {} };
+}
 save();
 let view = location.hash.slice(1) || "overview";
 let contentFilter = { q: "", channel: "", status: "", pillar: "", sort: "date", dir: -1 };
@@ -396,8 +410,9 @@ function editContent(id) {
     data => {
       const rec = { ...c, ...data, compliance: !!data.compliance };
       ["reach", "engagements", "clicks", "leads", "consults"].forEach(k => rec[k] = +rec[k] || 0);
-      if (["Scheduled", "Published"].includes(rec.status) && !rec.compliance && !confirm("This piece is marked " + rec.status + " but attorney compliance review is not confirmed. Save anyway?")) return false;
-      if (id) Object.assign(c, rec); else db.content.push({ ...rec, id: uid() });
+      const commit = () => { if (id) Object.assign(c, rec); else db.content.push({ ...rec, id: uid() }); save(); closeDialog(); render(); };
+      if (["Scheduled", "Published"].includes(rec.status) && !rec.compliance) { ask("This piece is marked " + rec.status + ", but attorney compliance review is not confirmed. Save anyway?", commit, "Save anyway"); return false; }
+      commit(); return false;
     });
 }
 
@@ -648,28 +663,29 @@ $("#dlgForm").addEventListener("submit", e => {
   save(); closeDialog(); render();
 });
 function removeItem(kind, id) {
-  if (!confirm("Delete this item? This cannot be undone.")) return;
-  db[kind] = db[kind].filter(x => x.id !== id);
-  if (kind === "content") db.tasks.forEach(t => { if (t.contentId === id) t.contentId = ""; });
-  save(); closeDialog(); render();
+  ask("Delete this item? This cannot be undone.", () => {
+    db[kind] = db[kind].filter(x => x.id !== id);
+    if (kind === "content") db.tasks.forEach(t => { if (t.contentId === id) t.contentId = ""; });
+    save(); closeDialog(); render();
+  }, "Delete");
 }
 
 /* ---------- Import / export ---------- */
 function download(name, text, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); URL.revokeObjectURL(a.href); }
-$("#exportBtn").onclick = () => download(`levacy-marketing-${todayISO()}.json`, JSON.stringify(db, null, 2), "application/json");
+$("#exportBtn").onclick = () => showExport("Export data (JSON)", JSON.stringify(db, null, 2), `levacy-marketing-${todayISO()}.json`, "application/json");
 $("#csvBtn").onclick = () => {
   const cols = ["title", "channel", "pillar", "format", "status", "date", "owner", "reach", "engagements", "clicks", "leads", "consults", "compliance", "notes"];
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  download(`levacy-content-${todayISO()}.csv`, [cols.join(","), ...db.content.map(c => cols.map(k => q(c[k])).join(","))].join("\n"), "text/csv");
+  showExport("Content CSV", [cols.join(","), ...db.content.map(c => cols.map(k => q(c[k])).join(","))].join("\n"), `levacy-content-${todayISO()}.csv`, "text/csv");
 };
 $("#importBtn").onclick = () => $("#importFile").click();
 $("#importFile").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try { const d = JSON.parse(await f.text()); if (!Array.isArray(d.content) || !Array.isArray(d.tasks)) throw 0; db = { goals: sample().goals, ...d }; save(); render(); }
-  catch { alert("That file isn't a Marketing Hub export."); }
+  catch { ask("That file isn't a Marketing Hub export."); }
   e.target.value = "";
 };
-$("#resetBtn").onclick = () => { if (confirm("Replace all data with the sample set?")) { db = sample(); save(); render(); } };
+$("#resetBtn").onclick = () => ask("Replace all data with the sample set?", () => { db = sample(); save(); render(); }, "Replace");
 
 render();
 </script>
