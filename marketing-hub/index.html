@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Levacy Legal · Marketing Hub</title>
 <style>
+  :root, :root[data-theme], :root[data-theme="dark"], html, body, dialog { color-scheme: light !important; }
+  input, select, textarea { background-color: #fff; color: var(--ink, #191919); }
+  input::placeholder, textarea::placeholder { color: #8a857c; }
+  input[type=checkbox] { accent-color: var(--charcoal, #2b2b2b); }
   :root {
     --charcoal: #2b2b2b;
     --charcoal-2: #3a3a3a;
@@ -33,7 +37,7 @@
   body { margin: 0; font-family: var(--sans); color: var(--ink); background: var(--ivory); font-size: 14px; line-height: 1.45; }
   button, input, select, textarea { font: inherit; color: inherit; }
   .app { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
-  aside { background: #1f1f1f; color: #ece8e0; padding: 24px 16px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; }
+  aside { background: #1f1f1f; color: #ece8e0; padding: 24px 16px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; overflow-y: auto; }
   .brand { font-family: var(--serif); font-size: 22px; letter-spacing: .02em; color: #fff; }
   .brand small { display: block; font-family: var(--sans); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--gold-bright); margin-top: 2px; }
   nav { margin-top: 28px; display: flex; flex-direction: column; gap: 2px; }
@@ -108,7 +112,7 @@
   .cal .ev.Scheduled { border-left-color: var(--charcoal); }
   .cal .ev.Attorney-Review { border-left-color: var(--gold); }
   .cal .ev.task { border-left: 3px dotted var(--charcoal); background: #fff; outline: 1px solid var(--line); outline-offset: -1px; font-style: italic; }
-  dialog { border: 0; border-radius: 12px; padding: 0; width: min(640px, 94vw); box-shadow: 0 20px 60px rgba(30,30,30,.3); }
+  dialog { background: #fff; color: var(--ink); border: 0; border-radius: 12px; padding: 0; width: min(640px, 94vw); box-shadow: 0 20px 60px rgba(30,30,30,.3); }
   dialog::backdrop { background: rgba(30,30,30,.5); }
   dialog form { padding: 22px 24px; }
   .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -154,6 +158,16 @@
   .steps li { margin-bottom: 4px; }
   .tag { font-size: 11px; color: var(--gold-deep); }
   td a { color: var(--gold-deep); }
+  .review { margin-bottom: 16px; }
+  .review .cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; margin-top: 14px; }
+  @media (max-width: 900px) { .review .cols { grid-template-columns: 1fr; } }
+  .label-sm { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); margin-bottom: 6px; font-weight: 600; }
+  .draft { white-space: pre-wrap; background: #faf8f4; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font-size: 14px; max-height: 280px; overflow: auto; }
+  .ck { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-bottom: 1px solid var(--grid); font-size: 13px; cursor: pointer; }
+  .ck input { margin-top: 2px; width: 16px; height: 16px; accent-color: var(--charcoal); flex: none; }
+  .review textarea { width: 100%; min-height: 70px; border: 1px solid var(--field); border-radius: 8px; padding: 8px 10px; margin-top: 12px; }
+  .approved-line { font-size: 13px; padding: 8px 10px; border-radius: 8px; background: var(--good-bg); color: var(--good); }
+  .pending-line { font-size: 13px; padding: 8px 10px; border-radius: 8px; background: var(--gold-soft); color: #6b4f22; }
 </style>
 <script async src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
@@ -183,6 +197,18 @@
 /* ---------- Constants ---------- */
 const CHANNELS = ["LinkedIn", "Instagram", "Facebook", "Website / Blog", "Email Newsletter", "Google Business", "Referral Partners"];
 const PILLARS = ["Real Estate Transactions", "Business Formation", "Commercial Lending", "Contracts & Agreements", "Firm News & Community", "Unassigned"];
+const DRIVE_FOLDER = "https://drive.google.com/drive/folders/0APuN-5H_u4LbUk9PVA";
+const DRIVE_TALK = "https://drive.google.com/file/d/1yWDsLsqQ6nEJwh7bmrwhKGgNIwymGhwi/view";
+const DRIVE_TRAINING = "https://drive.google.com/file/d/183rC4W2gQ2BsyiahCfA1Zajy25LS5sUV/view";
+const CHECKLIST = [
+  "Includes the disclaimer: general information only, not legal advice, no attorney-client relationship.",
+  "No guarantees or predictions of outcome. Past results are not presented as typical.",
+  "No “expert” or “specialist” unless board-certified. No unverifiable superlatives (“best,” “top”).",
+  "Testimonials and reviews are genuine, attorney-approved, and not about results without context.",
+  "Images and dramatizations are not misleading. No actor or stock image is presented as a client.",
+  "Firm name and office location (Tampa) appear where required. Links point to levacylegal.com.",
+  "Facts, statutes and deadlines verified. No client names or identifying details without written consent.",
+];
 const ACCOUNTS = [
   { ch: "LinkedIn", handle: "@attorneybishoy", url: "https://www.linkedin.com/in/attorneybishoy" },
   { ch: "Instagram", handle: "@attorneybishoy", url: "https://www.instagram.com/attorneybishoy" },
@@ -248,12 +274,35 @@ function sample() {
     t(-4, "Refresh website attorney bio photos", "Done", "Low", "Design", null),
     t(-9, "Send referral partner closing guide", "Done", "Medium", "Marketing", 14),
   ];
-  return { content, tasks, goals: { leads: 25, consults: 10, reach: 25000, published: 8 } };
+  const d = driveSeed();
+  const yr = content.find(x => x.title.includes("(long form)"));
+  if (yr) yr.draft = "The end of the year is a natural checkpoint for real estate investors. Before December 31, review how each property is titled, whether your LLC records are current, and which leases or loans renew in the new year.\n\nThis checklist covers the documents we look at with investors every year-end.\n\nThis content is for general information only and is not legal advice. Reading it does not create an attorney-client relationship. Levacy Legal PLLC, Tampa, Florida.";
+  return { content: [...content, ...d.content], tasks: [...tasks, ...d.tasks], goals: { leads: 25, consults: 10, reach: 25000, published: 8 }, seedDrive: true, settings: { attorney: "Bishoy M. Habib, Esq." } };
+}
+
+
+/* Items built from the marketing folder in Google Drive; added once to existing data too. */
+function driveSeed() {
+  const content = [
+    { id: uid(), title: "Creative finance without costly legal mistakes: clip 1", channel: "Instagram", pillar: "Real Estate Transactions", format: "Short video", status: "Attorney Review", owner: "Marketing", date: addDays(5),
+      reach: 0, engagements: 0, clicks: 0, leads: 0, consults: 0, compliance: false, url: "", driveUrl: DRIVE_TALK, notes: "60–90 second clip from the Above Asking® REI community talk.",
+      draft: "Creative financing can open doors for real estate investors. It can also create problems that surface years later.\n\nThis clip is from my talk with the Above Asking® REI community. I cover what to put in writing before you use seller financing or take over an existing loan.\n\nWatch the full talk and schedule a consultation at levacylegal.com.\n\nThis content is for general information only and is not legal advice. Viewing it does not create an attorney-client relationship. Levacy Legal PLLC, Tampa, Florida." },
+    { id: uid(), title: "Creative finance talk: three takeaways for investors", channel: "LinkedIn", pillar: "Real Estate Transactions", format: "Post", status: "Drafting", owner: "Marketing", date: addDays(8),
+      reach: 0, engagements: 0, clicks: 0, leads: 0, consults: 0, compliance: false, url: "", driveUrl: DRIVE_TALK, notes: "Text post linking to the full talk.",
+      draft: "I recently spoke with the Above Asking® REI community about creative financing.\n\nThree points came up again and again:\n1. Put the terms in writing before money changes hands.\n2. Check how an existing mortgage treats a transfer of the property.\n3. Record the right documents so the deal is clear to the next buyer, lender and title company.\n\nThe full talk is at levacylegal.com.\n\nGeneral information only, not legal advice. Reading this does not create an attorney-client relationship." },
+  ];
+  const tasks = [
+    { id: uid(), title: "Cut three short clips from the Above Asking talk", status: "In Progress", priority: "High", owner: "Marketing", due: addDays(3), contentId: content[0].id, notes: "Source video is in the marketing folder in Google Drive." },
+    { id: uid(), title: "Review the Tailored Training recording (Sep 22) for clip ideas", status: "To Do", priority: "Medium", owner: "Marketing", due: addDays(9), contentId: "", notes: DRIVE_TRAINING },
+  ];
+  return { content, tasks };
 }
 
 /* ---------- State ---------- */
 let db;
 try { db = JSON.parse(localStorage.getItem(STORE)) || sample(); } catch { db = sample(); }
+if (!db.seedDrive) { const d = driveSeed(); db.content.push(...d.content); db.tasks.push(...d.tasks); db.seedDrive = true; }
+db.settings ||= { attorney: "Bishoy M. Habib, Esq." };
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(db)); } catch {} };
 /* In-page confirm/notice: native confirm(), alert() and downloads are blocked in sandboxed viewers. */
 function ask(msg, onYes, yesLabel = "Continue") {
@@ -277,18 +326,19 @@ let metricRange = 90;
 /* ---------- Nav ---------- */
 const VIEWS = [
   ["overview", "Overview"], ["content", "Content"], ["calendar", "Calendar"],
-  ["tasks", "Tasks"], ["metrics", "Metrics"], ["voice", "Voice & Compliance"],
+  ["tasks", "Tasks"], ["approvals", "Attorney Approvals"], ["metrics", "Metrics"], ["voice", "Voice & Compliance"],
 ];
 function renderAccounts() {
   const imp = db.imports || {};
   $("#accts").innerHTML = `<div class="h">Accounts</div>${ACCOUNTS.map(a => `<a class="acct" href="${a.url}" target="_blank" rel="noopener">${a.name || a.ch} <small>${a.handle}${a.noImport ? "" : " · " + (imp[a.ch] ? "updated " + fmtDate(imp[a.ch].at) : "not imported")}</small></a>`).join("")}
+    <a class="acct" href="${DRIVE_FOLDER}" target="_blank" rel="noopener">Marketing folder <small>Google Drive</small></a>
     <button class="gold-btn" onclick="importAnalytics()">Import analytics</button>`;
 }
 function renderNav() {
   renderAccounts();
   const openTasks = db.tasks.filter(t => t.status !== "Done").length;
   const pipeline = db.content.filter(c => c.status !== "Published").length;
-  const counts = { content: pipeline, tasks: openTasks };
+  const counts = { content: pipeline, tasks: openTasks, approvals: db.content.filter(c => c.status === "Attorney Review").length };
   $("#nav").innerHTML = VIEWS.map(([k, l]) =>
     `<button data-v="${k}" class="${view === k ? "active" : ""}">${l}${counts[k] ? `<span class="count">${counts[k]}</span>` : ""}</button>`).join("");
 }
@@ -298,7 +348,7 @@ window.addEventListener("hashchange", () => { const v = location.hash.slice(1); 
 
 function render() {
   renderNav();
-  const fn = { overview, content: contentView, calendar, tasks: tasksView, metrics, voice }[view] || overview;
+  const fn = { overview, content: contentView, calendar, tasks: tasksView, approvals, metrics, voice }[view] || overview;
   $("#main").innerHTML = fn();
   after[view]?.();
 }
@@ -359,7 +409,8 @@ function overview() {
         <div class="muted" style="font-size:12px;margin-top:8px">Month to date: ${mtd.n} published, ${fmt(mtd.leads)} leads.</div>
       </div>
       <div class="card"><h2>Awaiting attorney review</h2>
-        ${review.length ? `<ul class="list">${review.map(c => `<li style="cursor:pointer" onclick="editContent('${c.id}')"><span>${esc(c.title)}</span><span class="muted">${fmtDate(c.date)}</span></li>`).join("")}</ul>` : `<div class="muted">Nothing waiting on review.</div>`}
+        ${review.length ? `<ul class="list">${review.map(c => `<li style="cursor:pointer" onclick="go('approvals')"><span>${esc(c.title)}</span><span class="muted">${fmtDate(c.date)}</span></li>`).join("")}</ul>` : `<div class="muted">Nothing waiting on review.</div>`}
+        ${review.length ? `<button class="btn" style="margin-top:12px" onclick="go('approvals')">Open approvals</button>` : ""}
       </div>
     </div>
   </div>
@@ -431,17 +482,25 @@ function editContent(id) {
       <label>Link clicks<input type="number" min="0" name="clicks" value="${c.clicks}"></label>
       <label>Leads (inquiries)<input type="number" min="0" name="leads" value="${c.leads}"></label>
       <label>Consultations booked<input type="number" min="0" name="consults" value="${c.consults}"></label>
-      <label class="full check"><input type="checkbox" name="compliance" ${c.compliance ? "checked" : ""}> Attorney has reviewed for Florida Bar advertising rules (disclaimer, no guarantees, no unsupported claims)</label>
+      <label class="full">Draft copy for attorney review<textarea name="draft" style="min-height:120px" placeholder="Paste the caption, post or article text here">${esc(c.draft || "")}</textarea></label>
+      <label class="full">File in Google Drive (video, image, PDF)<input name="driveUrl" type="url" value="${esc(c.driveUrl || "")}" placeholder="https://drive.google.com/…"></label>
+      <div class="full">${c.compliance ? `<div class="approved-line">✓ Approved by ${esc(c.approvedBy || "attorney")}${c.approvedAt ? " on " + fmtDate(c.approvedAt) : ""}. Editing the draft copy clears this approval.</div>` : `<div class="pending-line">Not yet approved. Set the status to Attorney Review to send it to the approvals queue.</div>`}</div>
+      ${(c.history || []).length ? `<div class="full muted" style="font-size:12px">${c.history.slice().reverse().map(h => `${fmtDate(h.at)} · ${esc(h.action)} by ${esc(h.by)}${h.note ? `: “${esc(h.note)}”` : ""}`).join("<br>")}</div>` : ""}
       <label class="full">Notes<textarea name="notes" placeholder="Key message, call to action, links">${esc(c.notes)}</textarea></label>
     </div>
     ${linked.length ? `<div style="margin-top:12px" class="muted">Linked tasks: ${linked.map(t => `${esc(t.title)} (${t.status})`).join("; ")}</div>` : ""}
     <div class="actions"><div>${id ? `<button type="button" class="btn danger" onclick="removeItem('content','${id}')">Delete</button>` : ""}</div>
     <div style="display:flex;gap:8px"><button type="button" class="btn ghost" onclick="closeDialog()">Cancel</button><button class="btn" value="save">Save</button></div></div>`,
     data => {
-      const rec = { ...c, ...data, compliance: !!data.compliance };
+      const rec = { ...c, ...data };
+      if (c.compliance && (data.draft || "") !== (c.draft || "")) {
+        rec.compliance = false;
+        rec.history = [...(c.history || []), { ts: Date.now(), at: todayISO(), by: "Marketing", action: "Edited after approval; approval cleared", note: "" }];
+        if (rec.status === "Scheduled") rec.status = "Attorney Review";
+      }
       ["reach", "engagements", "clicks", "leads", "consults"].forEach(k => rec[k] = +rec[k] || 0);
       const commit = () => { if (id) Object.assign(c, rec); else db.content.push({ ...rec, id: uid() }); save(); closeDialog(); render(); };
-      if (["Scheduled", "Published"].includes(rec.status) && !rec.compliance) { ask("This piece is marked " + rec.status + ", but attorney compliance review is not confirmed. Save anyway?", commit, "Save anyway"); return false; }
+      if (["Scheduled", "Published"].includes(rec.status) && !rec.compliance) { ask("This piece is marked " + rec.status + " but hasn't been approved by an attorney. Save anyway?", commit, "Save anyway"); return false; }
       commit(); return false;
     });
 }
@@ -510,6 +569,74 @@ function editTask(id) {
     <div class="actions"><div>${id ? `<button type="button" class="btn danger" onclick="removeItem('tasks','${id}')">Delete</button>` : ""}</div>
     <div style="display:flex;gap:8px"><button type="button" class="btn ghost" onclick="closeDialog()">Cancel</button><button class="btn" value="save">Save</button></div></div>`,
     data => { if (id) Object.assign(t, data); else db.tasks.push({ ...t, ...data, id: uid() }); });
+}
+
+
+/* ---------- Attorney approvals ---------- */
+function approvals() {
+  const q = db.content.filter(c => c.status === "Attorney Review").sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  const log = db.content.flatMap(c => (c.history || []).map(h => ({ ...h, title: c.title, id: c.id }))).sort((a, b) => b.ts - a.ts).slice(0, 15);
+  return `
+  <header class="page"><div><h1>Attorney approvals</h1><div class="sub">${q.length ? `${q.length} waiting for review.` : "Nothing waiting."} Nothing should be scheduled or published until it is approved here.</div></div>
+    <div class="toolbar" style="margin:0"><label class="muted" for="atty" style="font-size:12px">Approving attorney</label><input id="atty" value="${esc(db.settings.attorney || "")}" placeholder="Name, Esq." style="min-width:220px"></div></header>
+  ${q.length ? q.map(reviewCard).join("") : `<div class="card empty">No content is waiting for review. To send a piece here, open it and set its status to Attorney Review.</div>`}
+  <div class="card" style="margin-top:4px;overflow-x:auto"><h2>Decision log</h2>
+    ${log.length ? `<table><thead><tr><th>Date</th><th>Content</th><th>Decision</th><th>By</th><th>Note</th></tr></thead><tbody>
+    ${log.map(h => `<tr class="row" onclick="editContent('${h.id}')"><td>${fmtDate(h.at)}</td><td>${esc(h.title)}</td><td>${h.action === "Approved" ? `<span class="pill Published">Approved</span>` : `<span class="pill ${h.action.startsWith("Changes") ? "High" : "Low"}">${esc(h.action)}</span>`}</td><td>${esc(h.by)}</td><td class="muted">${esc(h.note || "")}</td></tr>`).join("")}
+    </tbody></table>` : `<div class="muted">No decisions yet.</div>`}</div>`;
+}
+function reviewCard(c) {
+  const r = c.review || { checks: CHECKLIST.map(() => false), note: "" };
+  const all = r.checks.every(Boolean);
+  return `<div class="card review" data-id="${c.id}">
+    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
+      <div><h2 style="margin:0">${esc(c.title)}</h2><div class="muted" style="margin-top:2px">${esc(c.channel)} · ${esc(c.format)} · ${esc(c.pillar)} · planned for ${fmtDate(c.date)}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${c.driveUrl ? `<a class="btn ghost" href="${esc(c.driveUrl)}" target="_blank" rel="noopener" style="text-decoration:none">Open file in Drive</a>` : ""}<button class="btn ghost" onclick="editContent('${c.id}')">Edit item</button></div>
+    </div>
+    <div class="cols">
+      <div>
+        <div class="label-sm">Draft copy</div>
+        ${c.draft ? `<div class="draft">${esc(c.draft)}</div>` : `<div class="flag warn">No draft copy attached. Use Edit item to add the text, or link the file in Drive.</div>`}
+        ${c.notes ? `<div class="muted" style="font-size:13px;margin-top:8px">Notes: ${esc(c.notes)}</div>` : ""}
+        <div class="label-sm" style="margin-top:14px">Automatic tone and compliance scan</div>
+        ${c.draft ? checkCopy(c.draft) : `<div class="muted" style="font-size:13px">Runs when draft copy is added.</div>`}
+      </div>
+      <div>
+        <div class="label-sm">Florida Bar checklist</div>
+        ${CHECKLIST.map((t, i) => `<label class="ck"><input type="checkbox" data-i="${i}" ${r.checks[i] ? "checked" : ""}><span>${t}</span></label>`).join("")}
+        <textarea class="note" placeholder="Notes for the marketing team (required when requesting changes)">${esc(r.note || "")}</textarea>
+        <div class="actions" style="margin-top:12px"><button class="btn danger" data-act="changes">Request changes</button><button class="btn" data-act="approve" ${all ? "" : "disabled"}>Approve</button></div>
+        <div class="muted hint" style="font-size:12px;margin-top:6px;text-align:right">${all ? "Ready to approve." : "Tick every checklist item to approve."}</div>
+      </div>
+    </div></div>`;
+}
+after.approvals = () => {
+  $("#atty").addEventListener("input", e => { db.settings.attorney = e.target.value; save(); });
+  document.querySelectorAll(".review").forEach(card => {
+    const c = db.content.find(x => x.id === card.dataset.id);
+    const sync = () => {
+      c.review = { checks: [...card.querySelectorAll("input[type=checkbox]")].map(x => x.checked), note: card.querySelector(".note").value };
+      const all = c.review.checks.every(Boolean);
+      card.querySelector("[data-act=approve]").disabled = !all;
+      card.querySelector(".hint").textContent = all ? "Ready to approve." : "Tick every checklist item to approve.";
+      save();
+    };
+    card.querySelectorAll("input[type=checkbox]").forEach(x => x.addEventListener("change", sync));
+    card.querySelector(".note").addEventListener("input", sync);
+    card.querySelector("[data-act=approve]").onclick = () => decide(c, "approve");
+    card.querySelector("[data-act=changes]").onclick = () => decide(c, "changes");
+  });
+};
+function decide(c, act) {
+  const who = (db.settings.attorney || "").trim();
+  if (!who) return ask("Enter the approving attorney's name at the top of the page first.");
+  const note = (c.review?.note || "").trim();
+  if (act === "changes" && !note) return ask("Add a note so the team knows what to change.");
+  const entry = { ts: Date.now(), at: todayISO(), by: who, action: act === "approve" ? "Approved" : "Changes requested", note };
+  c.history = [...(c.history || []), entry];
+  if (act === "approve") Object.assign(c, { compliance: true, status: "Scheduled", approvedBy: who, approvedAt: entry.at });
+  else Object.assign(c, { compliance: false, status: "Drafting" });
+  c.review = null; save(); render();
 }
 
 /* ---------- Metrics ---------- */
@@ -657,16 +784,7 @@ function voice() {
     </div>
   </div>
   <div class="card" style="margin-top:16px"><h2>Pre-publish checklist (Florida Bar Rules 4-7)</h2>
-    <ul class="list">
-      <li><span>Includes the disclaimer: general information only, not legal advice, no attorney-client relationship.</span></li>
-      <li><span>No guarantees or predictions of outcome. Past results are not presented as typical.</span></li>
-      <li><span>No “expert” or “specialist” unless board-certified. No unverifiable superlatives (“best,” “top”).</span></li>
-      <li><span>Testimonials and reviews are genuine, attorney-approved, and not about results without context.</span></li>
-      <li><span>Images and dramatizations are not misleading. Any actor or stock image is not presented as a client.</span></li>
-      <li><span>Firm name and office location (Tampa) appear where required. Contact details are current, and links point to levacylegal.com.</span></li>
-      <li><span>Facts, statutes, and deadlines verified. No client names or identifying details without written consent.</span></li>
-      <li><span>Attorney review is recorded on the content item before it is Scheduled or Published.</span></li>
-    </ul></div>`;
+    <ul class="list">${CHECKLIST.map(t => `<li><span>${t}</span></li>`).join("")}<li><span>Approval is recorded in Attorney Approvals before the piece is Scheduled or Published.</span></li></ul></div>`;
 }
 after.voice = () => { $("#checker").addEventListener("input", e => $("#checkOut").innerHTML = checkCopy(e.target.value)); };
 
