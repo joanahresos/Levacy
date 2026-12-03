@@ -138,17 +138,30 @@
   .empty { padding: 30px; text-align: center; color: var(--ink-2); }
   .legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink-2); margin-top: 6px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .accts { margin-top: 26px; padding-top: 16px; border-top: 1px solid #333; }
+  .accts .h { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #9a958c; margin-bottom: 8px; }
+  .acct { display: block; padding: 5px 12px; font-size: 13px; color: #ece8e0; text-decoration: none; border-radius: 6px; }
+  .acct:hover { background: #363636; }
+  .acct small { color: #9a958c; font-size: 11px; display: block; }
+  .gold-btn { width: 100%; margin-top: 8px; background: var(--gold); color: #1f1f1f; border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer; font-weight: 600; }
+  .gold-btn:hover { background: var(--gold-bright); }
+  .steps { margin: 6px 0 0; padding-left: 18px; }
+  .steps li { margin-bottom: 4px; }
+  .tag { font-size: 11px; color: var(--gold-deep); }
+  td a { color: var(--gold-deep); }
 </style>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
 <div class="app">
   <aside>
     <div class="brand">Levacy Legal<small>Marketing Hub</small></div>
     <nav id="nav"></nav>
+    <div class="accts" id="accts"></div>
     <div class="foot">
       <div>Data is saved in this browser.</div>
       <button id="exportBtn">Export JSON</button>
-      <button id="importBtn">Import</button>
+      <button id="importBtn">Restore backup</button>
       <button id="csvBtn">Content CSV</button>
       <button id="resetBtn">Reset sample</button>
       <input type="file" id="importFile" accept="application/json" hidden>
@@ -164,7 +177,11 @@
 <script>
 /* ---------- Constants ---------- */
 const CHANNELS = ["LinkedIn", "Instagram", "Facebook", "Website / Blog", "Email Newsletter", "Google Business", "Referral Partners"];
-const PILLARS = ["Real Estate Transactions", "Business Formation", "Commercial Lending", "Contracts & Agreements", "Firm News & Community"];
+const PILLARS = ["Real Estate Transactions", "Business Formation", "Commercial Lending", "Contracts & Agreements", "Firm News & Community", "Unassigned"];
+const ACCOUNTS = [
+  { ch: "LinkedIn", handle: "@attorneybishoy", url: "https://www.linkedin.com/in/attorneybishoy" },
+  { ch: "Instagram", handle: "@attorneybishoy", url: "https://www.instagram.com/attorneybishoy" },
+];
 const FORMATS = ["Article", "Post", "Carousel", "Short video", "Newsletter", "Guide / PDF", "Event"];
 const STATUSES = ["Idea", "Drafting", "Attorney Review", "Scheduled", "Published"];
 const TASK_STATUSES = ["To Do", "In Progress", "Review", "Done"];
@@ -256,7 +273,13 @@ const VIEWS = [
   ["overview", "Overview"], ["content", "Content"], ["calendar", "Calendar"],
   ["tasks", "Tasks"], ["metrics", "Metrics"], ["voice", "Voice & Compliance"],
 ];
+function renderAccounts() {
+  const imp = db.imports || {};
+  $("#accts").innerHTML = `<div class="h">Accounts</div>${ACCOUNTS.map(a => `<a class="acct" href="${a.url}" target="_blank" rel="noopener">${a.ch} <small>${a.handle} · ${imp[a.ch] ? "updated " + fmtDate(imp[a.ch].at) : "not imported"}</small></a>`).join("")}
+    <button class="gold-btn" onclick="importAnalytics()">Import analytics</button>`;
+}
 function renderNav() {
+  renderAccounts();
   const openTasks = db.tasks.filter(t => t.status !== "Done").length;
   const pipeline = db.content.filter(c => c.status !== "Published").length;
   const counts = { content: pipeline, tasks: openTasks };
@@ -358,7 +381,7 @@ function contentView() {
   const th = (k, l, num) => `<th data-sort="${k}" class="${num ? "num" : ""}">${l}${f.sort === k ? (f.dir > 0 ? " ↑" : " ↓") : ""}</th>`;
   const byStatus = STATUSES.map(s => `${s}: ${db.content.filter(c => c.status === s).length}`).join(" · ");
   return `
-  <header class="page"><div><h1>Content</h1><div class="sub">${db.content.length} pieces · ${byStatus}</div></div><button class="btn" onclick="editContent()">New content</button></header>
+  <header class="page"><div><h1>Content</h1><div class="sub">${db.content.length} pieces · ${byStatus}</div></div><div style="display:flex;gap:8px"><button class="btn ghost" onclick="importAnalytics()">Import analytics</button><button class="btn" onclick="editContent()">New content</button></div></header>
   <div class="toolbar">
     <input type="search" id="fq" placeholder="Search titles and notes" value="${esc(f.q)}">
     <select id="fch">${opt(CHANNELS, f.channel, "All channels")}</select>
@@ -367,7 +390,7 @@ function contentView() {
   </div>
   <div class="card" style="padding:6px 8px;overflow-x:auto">
     ${list.length ? `<table id="ctable"><thead><tr>${th("title", "Title")}${th("channel", "Channel")}${th("status", "Status")}${th("date", "Date")}${th("reach", "Reach", 1)}${th("engagements", "Eng.", 1)}${th("clicks", "Clicks", 1)}${th("leads", "Leads", 1)}${th("consults", "Consults", 1)}</tr></thead><tbody>
-    ${list.map(c => `<tr class="row" onclick="editContent('${c.id}')"><td><div style="font-weight:500">${esc(c.title)}</div><div class="muted" style="font-size:12px">${esc(c.pillar)} · ${esc(c.format)}${!c.compliance && c.status !== "Idea" ? ` · <span style="color:var(--crit-ink)">compliance not confirmed</span>` : ""}</div></td><td>${esc(c.channel)}</td><td><span class="pill ${cls(c.status)}">${c.status}</span></td><td>${fmtDate(c.date)}</td>
+    ${list.map(c => `<tr class="row" onclick="editContent('${c.id}')"><td><div style="font-weight:500">${esc(c.title)}</div><div class="muted" style="font-size:12px">${esc(c.pillar)} · ${esc(c.format)}${c.source === "import" ? ` · <span class="tag">imported from ${esc(c.channel)}</span>` : !c.compliance && c.status !== "Idea" ? ` · <span style="color:var(--crit-ink)">compliance not confirmed</span>` : ""}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">view post</a>` : ""}</div></td><td>${esc(c.channel)}</td><td><span class="pill ${cls(c.status)}">${c.status}</span></td><td>${fmtDate(c.date)}</td>
       <td class="num">${c.status === "Published" ? fmt(c.reach) : "—"}</td><td class="num">${c.status === "Published" ? fmt(c.engagements) : "—"}</td><td class="num">${c.status === "Published" ? fmt(c.clicks) : "—"}</td><td class="num">${c.status === "Published" ? fmt(c.leads) : "—"}</td><td class="num">${c.status === "Published" ? fmt(c.consults) : "—"}</td></tr>`).join("")}
     </tbody></table>` : `<div class="empty">No content matches these filters.</div>`}
   </div>`;
@@ -396,6 +419,7 @@ function editContent(id) {
       <label>Status${sel("status", STATUSES, c.status)}</label>
       <label>Publish date<input type="date" name="date" value="${c.date}"></label>
       <label>Owner<input name="owner" value="${esc(c.owner)}"></label>
+      <label class="full">Post link<input name="url" type="url" value="${esc(c.url || "")}" placeholder="https://"></label>
       <label>Reach / impressions<input type="number" min="0" name="reach" value="${c.reach}"></label>
       <label>Engagements<input type="number" min="0" name="engagements" value="${c.engagements}"></label>
       <label>Link clicks<input type="number" min="0" name="clicks" value="${c.clicks}"></label>
@@ -500,8 +524,8 @@ function metrics() {
   const label = metricRange + " days";
   const funnel = [["Reach", T.reach], ["Engagements", T.eng], ["Link clicks", T.clicks], ["Leads", T.leads], ["Consultations", T.consults]];
   return `
-  <header class="page"><div><h1>Metrics</h1><div class="sub">Performance of published content. Update numbers on each piece from its platform's analytics.</div></div>
-  <div class="toolbar" style="margin:0"><select id="mrange">${rng}</select></div></header>
+  <header class="page"><div><h1>Metrics</h1><div class="sub">Performance of published content. LinkedIn and Instagram figures come from analytics imports. Leads and consultations are entered on each piece.</div></div>
+  <div class="toolbar" style="margin:0"><button class="btn ghost" onclick="importAnalytics()">Import analytics</button><select id="mrange">${rng}</select></div></header>
   <div class="grid kpis">
     ${kpi("Pieces published", fmt(T.n), delta(T.n, prev.n, label))}
     ${kpi("Reach", fmt(T.reach), delta(T.reach, prev.reach, label))}
@@ -638,6 +662,183 @@ function voice() {
     </ul></div>`;
 }
 after.voice = () => { $("#checker").addEventListener("input", e => $("#checkOut").innerHTML = checkCopy(e.target.value)); };
+
+
+/* ---------- Analytics import (LinkedIn / Instagram exports) ---------- */
+const IMPORT_HELP = {
+  LinkedIn: `<b>Get the file from LinkedIn (@attorneybishoy)</b><ol class="steps">
+    <li>On a computer, go to <b>linkedin.com/analytics/creator/content</b>. You can also open your profile, find the <b>Analytics</b> section and click <b>Post impressions</b>.</li>
+    <li>Pick a date range, for example the past 365 days.</li>
+    <li>Click <b>Export</b>. LinkedIn downloads an Excel (.xlsx) file. Choose it below.</li></ol>`,
+  Instagram: `<b>Get the file from Instagram (@attorneybishoy)</b><ol class="steps">
+    <li>The account must be a professional (business or creator) account linked to a Facebook Page or Meta Business Suite.</li>
+    <li>Go to <b>business.facebook.com</b>, open <b>Insights</b>, then <b>Content</b>.</li>
+    <li>Choose Instagram and a date range, then click <b>Export data</b> and pick CSV. Choose that file below.</li></ol>`,
+};
+const COLS = {
+  url: /^(post url|post link|permalink|link|url)$/,
+  date: /^(post publish date|publish time|published|publish date|date published|created( date| time)?|date)$/,
+  text: /^(post title|title|description|caption|post text|post commentary|text|content)$/,
+  type: /^(post type|type|media type|format)$/,
+  reach: /^(reach|accounts reached)$/,
+  impressions: /^(impressions|post impressions)$/,
+  views: /^(views|plays|video views)$/,
+  eng: /^(engagements|total engagements|engagement)$/,
+  likes: /^(likes|reactions)$/,
+  comments: /^comments$/,
+  shares: /^(shares|reposts)$/,
+  saves: /^saves$/,
+  clicks: /^(clicks|link clicks|website clicks)$/,
+};
+const norm = v => String(v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+const num = v => { if (typeof v === "number") return v; const n = parseFloat(String(v ?? "").replace(/[, ]/g, "")); return isNaN(n) ? null : n; };
+function toISODate(v) {
+  if (v == null || v === "") return "";
+  let d;
+  if (v instanceof Date) d = v;
+  else if (typeof v === "number" && v > 20000 && v < 80000) d = new Date(Math.round((v - 25569) * 864e5) + new Date().getTimezoneOffset() * 6e4);
+  else {
+    const s = String(v).trim(), m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+    d = m ? new Date(+(m[3].length === 2 ? "20" + m[3] : m[3]), +m[1] - 1, +m[2]) : new Date(s.replace(" ", "T"));
+  }
+  if (isNaN(d)) return "";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function parseCSV(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  text = text.replace(/^﻿/, "");
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+async function readSheets(file) {
+  const isCSV = /\.csv$/i.test(file.name) || file.type === "text/csv";
+  if (isCSV) return [parseCSV(await file.text())];
+  if (!window.XLSX) throw new Error("The Excel reader didn't load. Check your connection, or save the file as CSV and try again.");
+  const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
+  return wb.SheetNames.map(n => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: "" }));
+}
+function extractPosts(sheets) {
+  const out = new Map();
+  for (const rows of sheets) {
+    for (let h = 0; h < Math.min(rows.length, 20); h++) {
+      const head = rows[h].map(norm);
+      const isUrl = head.map(x => COLS.url.test(x));
+      const hasMetric = head.some(x => ["reach", "impressions", "views", "eng", "likes"].some(k => COLS[k].test(x)));
+      if (!hasMetric || !head.some((x, i) => isUrl[i] || COLS.text.test(x))) continue;
+      // LinkedIn puts tables side by side; split the header row into blocks at each URL column.
+      const starts = head.map((x, i) => isUrl[i] ? i : -1).filter(i => i >= 0);
+      const blocks = starts.length > 1 ? starts.map((st, k) => [k === 0 ? 0 : st, k + 1 < starts.length ? starts[k + 1] : head.length]) : [[0, head.length]];
+      for (const [a, b] of blocks) {
+        const col = {};
+        for (const k in COLS) { for (let i = a; i < b; i++) if (COLS[k].test(head[i])) { col[k] = i; break; } }
+        if (col.url == null && col.text == null) continue;
+        for (let r = h + 1; r < rows.length; r++) {
+          const row = rows[r], get = k => col[k] != null ? row[col[k]] : undefined;
+          const url = String(get("url") ?? "").trim(), text = String(get("text") ?? "").trim(), date = toISODate(get("date"));
+          if (!url && !text) { if (row.every(v => v === "" || v == null)) break; continue; }
+          const key = url || (date + "|" + text.slice(0, 60));
+          const rec = out.get(key) || { url, text, date, type: "" };
+          rec.date ||= date; rec.text ||= text; rec.url ||= url; rec.type ||= String(get("type") ?? "");
+          for (const k of ["reach", "impressions", "views", "eng", "likes", "comments", "shares", "saves", "clicks"]) {
+            const v = num(get(k)); if (v != null) rec[k] = Math.max(rec[k] ?? 0, v);
+          }
+          out.set(key, rec);
+        }
+      }
+      break;
+    }
+  }
+  return [...out.values()].filter(p => p.date || p.url).map(p => ({
+    ...p,
+    reachV: p.reach ?? p.impressions ?? p.views ?? 0,
+    engV: p.eng ?? ((p.likes || 0) + (p.comments || 0) + (p.shares || 0) + (p.saves || 0)),
+  })).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+}
+function planImport(ch, posts, removeOld) {
+  const pool = db.content.filter(c => c.channel === ch && !(removeOld && !c.source && c.status === "Published"));
+  const used = new Set();
+  const dayDiff = (a, b) => Math.abs((new Date(a + "T12:00") - new Date(b + "T12:00")) / 864e5);
+  return posts.map(p => {
+    let m = p.url && pool.find(c => c.url === p.url);
+    if (!m && p.date) m = pool.find(c => !used.has(c.id) && !c.url && ["Published", "Scheduled"].includes(c.status) && c.date && dayDiff(c.date, p.date) <= 1);
+    if (m) used.add(m.id);
+    return { p, match: m || null };
+  });
+}
+function formatFor(ch, type) {
+  const t = norm(type);
+  if (/reel|video/.test(t)) return "Short video";
+  if (/carousel|document|album/.test(t)) return "Carousel";
+  if (/article/.test(t)) return "Article";
+  return "Post";
+}
+function titleFor(ch, p) {
+  const first = (p.text || "").split(/\n/)[0].trim();
+  if (first) return first.length > 90 ? first.slice(0, 87).trimEnd() + "…" : first;
+  return `${ch} post · ${fmtDate(p.date)}`;
+}
+function importAnalytics(preset = "LinkedIn") {
+  let posts = [], fileName = "";
+  openDialog(`<h2>Import analytics</h2>
+    <div class="fields">
+      <label>Channel<select name="ch" id="impCh">${ACCOUNTS.map(a => `<option ${a.ch === preset ? "selected" : ""}>${a.ch}</option>`).join("")}</select></label>
+      <label>Export file (.xlsx or .csv)<input type="file" id="impFile" accept=".csv,.xlsx,.xls"></label>
+    </div>
+    <div id="impHelp" style="margin-top:14px;font-size:13px"></div>
+    <div id="impOut" style="margin-top:12px"></div>
+    <div class="actions"><div></div><div style="display:flex;gap:8px"><button type="button" class="btn ghost" onclick="closeDialog()">Cancel</button><button class="btn" id="impGo" value="save" disabled>Import</button></div></div>`,
+    data => {
+      const ch = data.ch, removeOld = !!data.removeOld;
+      const plan = planImport(ch, posts, removeOld);
+      if (removeOld) db.content = db.content.filter(c => !(c.channel === ch && !c.source && c.status === "Published"));
+      for (const { p, match } of plan) {
+        const metrics = { reach: Math.round(p.reachV), engagements: Math.round(p.engV) };
+        if (p.clicks != null) metrics.clicks = Math.round(p.clicks);
+        if (match) Object.assign(match, metrics, { status: "Published", url: p.url || match.url || "", date: p.date || match.date, source: match.source || "import" });
+        else db.content.push({ id: uid(), title: titleFor(ch, p), channel: ch, pillar: "Unassigned", format: formatFor(ch, p.type), status: "Published", owner: "Bishoy", date: p.date || todayISO(),
+          reach: 0, engagements: 0, clicks: 0, leads: 0, consults: 0, ...metrics, compliance: false, notes: p.text || "", url: p.url || "", source: "import" });
+      }
+      db.imports = { ...(db.imports || {}), [ch]: { at: todayISO(), file: fileName, n: plan.length } };
+    });
+  const help = () => $("#impHelp").innerHTML = IMPORT_HELP[$("#impCh").value];
+  const preview = () => {
+    const ch = $("#impCh").value, out = $("#impOut"), go = $("#impGo");
+    if (!posts.length) { go.disabled = true; return; }
+    const oldCount = db.content.filter(c => c.channel === ch && !c.source && c.status === "Published").length;
+    const removeOld = $("#impRemove") ? $("#impRemove").checked : true;
+    const plan = planImport(ch, posts, removeOld);
+    const upd = plan.filter(x => x.match).length, dates = posts.map(p => p.date).filter(Boolean).sort();
+    out.innerHTML = `<div class="flag ok">Found <b>${posts.length}</b> posts${dates.length ? ` from ${fmtDate(dates[0])} to ${fmtDate(dates[dates.length - 1])}` : ""}. ${upd} will update existing items and ${posts.length - upd} will be added as new.</div>
+      ${oldCount ? `<label class="check" style="display:flex;margin-top:10px;font-size:13px"><input type="checkbox" name="removeOld" id="impRemove" ${removeOld ? "checked" : ""}> Remove the ${oldCount} published ${ch} items that weren't imported (the sample data)</label>` : ""}
+      <div style="max-height:220px;overflow:auto;margin-top:10px"><table><thead><tr><th>Date</th><th>Post</th><th class="num">Reach</th><th class="num">Eng.</th><th></th></tr></thead><tbody>
+      ${plan.slice(0, 50).map(({ p, match }) => `<tr><td>${fmtDate(p.date)}</td><td>${esc(match ? match.title : titleFor(ch, p))}</td><td class="num">${fmt(Math.round(p.reachV))}</td><td class="num">${fmt(Math.round(p.engV))}</td><td class="muted" style="font-size:12px">${match ? "update" : "new"}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="muted" style="font-size:12px;margin-top:8px">New items are filed under the topic “Unassigned”. Leads and consultations are not in these exports, so enter them on each piece.</div>`;
+    $("#impRemove")?.addEventListener("change", preview);
+    go.disabled = false;
+  };
+  $("#impCh").addEventListener("change", () => { help(); preview(); });
+  $("#impFile").addEventListener("change", async e => {
+    const f = e.target.files[0]; if (!f) return;
+    fileName = f.name; posts = [];
+    $("#impOut").innerHTML = `<div class="muted">Reading ${esc(f.name)}…</div>`;
+    try {
+      if (!/\.csv$/i.test(f.name)) for (let i = 0; i < 50 && !window.XLSX; i++) await new Promise(r => setTimeout(r, 100));
+      posts = extractPosts(await readSheets(f));
+      if (!posts.length) throw new Error("No posts were found in this file. Make sure it's the post-level export described above, not the followers or demographics export.");
+      preview();
+    } catch (err) { $("#impOut").innerHTML = `<div class="flag crit">${esc(err.message || "That file couldn't be read.")}</div>`; $("#impGo").disabled = true; }
+  });
+  help();
+}
 
 /* ---------- Goals ---------- */
 function editGoals() {
