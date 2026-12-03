@@ -573,26 +573,61 @@ function editTask(id) {
 
 
 /* ---------- Attorney approvals ---------- */
+let apprFilter = "all";
+const apprOpen = new Set(), apprSel = new Set();
+function approvalState(c) {
+  if (c.compliance) return "Approved";
+  if (c.status === "Attorney Review") return "Waiting";
+  const last = (c.history || []).slice(-1)[0];
+  if (last && last.action.startsWith("Changes")) return "Changes requested";
+  if (["Scheduled", "Published"].includes(c.status)) return "Not approved";
+  return "Not submitted";
+}
+const APPR = { all: "All content", Waiting: "Waiting for review", "Changes requested": "Changes requested", "Not approved": "Scheduled or published without approval", Approved: "Approved", "Not submitted": "Not submitted yet" };
+const apprPill = st => `<span class="pill ${{ Approved: "Published", Waiting: "Attorney-Review", "Changes requested": "High", "Not approved": "High", "Not submitted": "Idea" }[st]}">${st}</span>`;
+const canApprove = c => !!(c.draft || c.driveUrl);
 function approvals() {
-  const q = db.content.filter(c => c.status === "Attorney Review").sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  const order = { Waiting: 0, "Not approved": 1, "Changes requested": 2, "Not submitted": 3, Approved: 4 };
+  const all = db.content.map(c => ({ c, st: approvalState(c) }));
+  const list = all.filter(x => apprFilter === "all" || x.st === apprFilter)
+    .sort((a, b) => order[a.st] - order[b.st] || (a.c.date || "").localeCompare(b.c.date || ""));
+  for (const id of [...apprSel]) if (!db.content.some(c => c.id === id)) apprSel.delete(id);
+  const count = k => k === "all" ? all.length : all.filter(x => x.st === k).length;
   const log = db.content.flatMap(c => (c.history || []).map(h => ({ ...h, title: c.title, id: c.id }))).sort((a, b) => b.ts - a.ts).slice(0, 15);
+  const waiting = count("Waiting");
   return `
-  <header class="page"><div><h1>Attorney approvals</h1><div class="sub">${q.length ? `${q.length} waiting for review.` : "Nothing waiting."} Nothing should be scheduled or published until it is approved here.</div></div>
+  <header class="page"><div><h1>Attorney approvals</h1><div class="sub">All ${all.length} pieces of content and where each stands. ${waiting ? `${waiting} waiting for review.` : "Nothing waiting for review."}</div></div>
     <div class="toolbar" style="margin:0"><label class="muted" for="atty" style="font-size:12px">Approving attorney</label><input id="atty" value="${esc(db.settings.attorney || "")}" placeholder="Name, Esq." style="min-width:220px"></div></header>
-  ${q.length ? q.map(reviewCard).join("") : `<div class="card empty">No content is waiting for review. To send a piece here, open it and set its status to Attorney Review.</div>`}
-  <div class="card" style="margin-top:4px;overflow-x:auto"><h2>Decision log</h2>
+  <div class="toolbar" id="apprTabs">${Object.keys(APPR).map(k => `<button class="btn ${apprFilter === k ? "" : "ghost"}" data-f="${esc(k)}">${APPR[k]} · ${count(k)}</button>`).join("")}</div>
+  <div class="toolbar" style="justify-content:space-between">
+    <span class="muted" style="font-size:13px">${apprSel.size ? `${apprSel.size} selected` : "Select pieces to approve or send back several at once, or click Review to open one."}</span>
+    <span style="display:flex;gap:8px"><button class="btn ghost" id="expAll">${list.length && list.every(x => apprOpen.has(x.c.id)) ? "Collapse all" : "Expand all"}</button><button class="btn danger" id="bulkChanges" ${apprSel.size ? "" : "disabled"}>Request changes on selected</button><button class="btn" id="bulkApprove" ${apprSel.size ? "" : "disabled"}>Approve selected</button></span>
+  </div>
+  <div class="card" style="padding:6px 8px;overflow-x:auto">
+    ${list.length ? `<table><thead><tr><th style="width:28px"><input type="checkbox" id="selAll" ${list.length && list.every(x => apprSel.has(x.c.id)) ? "checked" : ""} aria-label="Select all shown"></th><th>Content</th><th>Date</th><th>Status</th><th>Approval</th><th></th></tr></thead><tbody>
+    ${list.map(({ c, st }) => `<tr>
+      <td><input type="checkbox" class="sel" data-id="${c.id}" ${apprSel.has(c.id) ? "checked" : ""} aria-label="Select ${esc(c.title)}"></td>
+      <td><div style="font-weight:500">${esc(c.title)}</div><div class="muted" style="font-size:12px">${esc(c.channel)} · ${esc(c.format)}${c.draft ? "" : c.driveUrl ? " · file in Drive" : " · no draft or file yet"}${c.compliance && c.approvedBy ? ` · approved by ${esc(c.approvedBy)} ${fmtDate(c.approvedAt)}` : ""}</div></td>
+      <td style="white-space:nowrap">${fmtDate(c.date)}</td><td><span class="pill ${cls(c.status)}">${c.status}</span></td><td>${apprPill(st)}</td>
+      <td style="text-align:right"><button class="btn ghost tog" data-id="${c.id}">${apprOpen.has(c.id) ? "Close" : "Review"}</button></td></tr>
+      ${apprOpen.has(c.id) ? `<tr><td colspan="6" style="background:#faf8f4;padding:14px">${reviewCard(c)}</td></tr>` : ""}`).join("")}
+    </tbody></table>` : `<div class="empty">No content in this view.</div>`}
+  </div>
+  <div class="card" style="margin-top:16px;overflow-x:auto"><h2>Decision log</h2>
     ${log.length ? `<table><thead><tr><th>Date</th><th>Content</th><th>Decision</th><th>By</th><th>Note</th></tr></thead><tbody>
     ${log.map(h => `<tr class="row" onclick="editContent('${h.id}')"><td>${fmtDate(h.at)}</td><td>${esc(h.title)}</td><td>${h.action === "Approved" ? `<span class="pill Published">Approved</span>` : `<span class="pill ${h.action.startsWith("Changes") ? "High" : "Low"}">${esc(h.action)}</span>`}</td><td>${esc(h.by)}</td><td class="muted">${esc(h.note || "")}</td></tr>`).join("")}
     </tbody></table>` : `<div class="muted">No decisions yet.</div>`}</div>`;
 }
 function reviewCard(c) {
   const r = c.review || { checks: CHECKLIST.map(() => false), note: "" };
-  const all = r.checks.every(Boolean);
-  return `<div class="card review" data-id="${c.id}">
+  const all = r.checks.every(Boolean), can = canApprove(c);
+  const hint = !can ? "Add draft copy or a Drive file before approving." : all ? "Ready to approve." : "Tick every checklist item to approve.";
+  return `<div class="card review" data-id="${c.id}" style="margin:0">
     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
       <div><h2 style="margin:0">${esc(c.title)}</h2><div class="muted" style="margin-top:2px">${esc(c.channel)} · ${esc(c.format)} · ${esc(c.pillar)} · planned for ${fmtDate(c.date)}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">${c.driveUrl ? `<a class="btn ghost" href="${esc(c.driveUrl)}" target="_blank" rel="noopener" style="text-decoration:none">Open file in Drive</a>` : ""}<button class="btn ghost" onclick="editContent('${c.id}')">Edit item</button></div>
     </div>
+    ${c.compliance ? `<div class="approved-line" style="margin-top:12px">✓ Approved by ${esc(c.approvedBy || "attorney")}${c.approvedAt ? " on " + fmtDate(c.approvedAt) : ""}. You can still request changes.</div>` : ""}
     <div class="cols">
       <div>
         <div class="label-sm">Draft copy</div>
@@ -605,20 +640,27 @@ function reviewCard(c) {
         <div class="label-sm">Florida Bar checklist</div>
         ${CHECKLIST.map((t, i) => `<label class="ck"><input type="checkbox" data-i="${i}" ${r.checks[i] ? "checked" : ""}><span>${t}</span></label>`).join("")}
         <textarea class="note" placeholder="Notes for the marketing team (required when requesting changes)">${esc(r.note || "")}</textarea>
-        <div class="actions" style="margin-top:12px"><button class="btn danger" data-act="changes">Request changes</button><button class="btn" data-act="approve" ${all ? "" : "disabled"}>Approve</button></div>
-        <div class="muted hint" style="font-size:12px;margin-top:6px;text-align:right">${all ? "Ready to approve." : "Tick every checklist item to approve."}</div>
+        <div class="actions" style="margin-top:12px"><button class="btn danger" data-act="changes">Request changes</button><button class="btn" data-act="approve" ${all && can ? "" : "disabled"}>${c.compliance ? "Approve again" : "Approve"}</button></div>
+        <div class="muted hint" style="font-size:12px;margin-top:6px;text-align:right">${hint}</div>
       </div>
     </div></div>`;
 }
 after.approvals = () => {
   $("#atty").addEventListener("input", e => { db.settings.attorney = e.target.value; save(); });
+  $("#apprTabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { apprFilter = b.dataset.f; apprSel.clear(); render(); } });
+  document.querySelectorAll(".tog").forEach(b => b.onclick = () => { apprOpen.has(b.dataset.id) ? apprOpen.delete(b.dataset.id) : apprOpen.add(b.dataset.id); render(); });
+  document.querySelectorAll(".sel").forEach(x => x.onchange = () => { x.checked ? apprSel.add(x.dataset.id) : apprSel.delete(x.dataset.id); render(); });
+  $("#selAll")?.addEventListener("change", e => { document.querySelectorAll(".sel").forEach(x => e.target.checked ? apprSel.add(x.dataset.id) : apprSel.delete(x.dataset.id)); render(); });
+  $("#expAll").onclick = () => { const ids = [...document.querySelectorAll(".tog")].map(b => b.dataset.id); const open = ids.every(id => apprOpen.has(id)); ids.forEach(id => open ? apprOpen.delete(id) : apprOpen.add(id)); render(); };
+  $("#bulkApprove").onclick = () => bulkDecide("approve");
+  $("#bulkChanges").onclick = () => bulkDecide("changes");
   document.querySelectorAll(".review").forEach(card => {
     const c = db.content.find(x => x.id === card.dataset.id);
     const sync = () => {
       c.review = { checks: [...card.querySelectorAll("input[type=checkbox]")].map(x => x.checked), note: card.querySelector(".note").value };
-      const all = c.review.checks.every(Boolean);
-      card.querySelector("[data-act=approve]").disabled = !all;
-      card.querySelector(".hint").textContent = all ? "Ready to approve." : "Tick every checklist item to approve.";
+      const all = c.review.checks.every(Boolean), can = canApprove(c);
+      card.querySelector("[data-act=approve]").disabled = !(all && can);
+      card.querySelector(".hint").textContent = !can ? "Add draft copy or a Drive file before approving." : all ? "Ready to approve." : "Tick every checklist item to approve.";
       save();
     };
     card.querySelectorAll("input[type=checkbox]").forEach(x => x.addEventListener("change", sync));
@@ -627,16 +669,38 @@ after.approvals = () => {
     card.querySelector("[data-act=changes]").onclick = () => decide(c, "changes");
   });
 };
+function record(c, act, who, note) {
+  const entry = { ts: Date.now(), at: todayISO(), by: who, action: act === "approve" ? "Approved" : "Changes requested", note };
+  c.history = [...(c.history || []), entry];
+  if (act === "approve") Object.assign(c, { compliance: true, status: c.status === "Published" ? "Published" : "Scheduled", approvedBy: who, approvedAt: entry.at });
+  else Object.assign(c, { compliance: false, status: c.status === "Published" ? "Published" : "Drafting" });
+  c.review = null;
+}
 function decide(c, act) {
   const who = (db.settings.attorney || "").trim();
   if (!who) return ask("Enter the approving attorney's name at the top of the page first.");
   const note = (c.review?.note || "").trim();
   if (act === "changes" && !note) return ask("Add a note so the team knows what to change.");
-  const entry = { ts: Date.now(), at: todayISO(), by: who, action: act === "approve" ? "Approved" : "Changes requested", note };
-  c.history = [...(c.history || []), entry];
-  if (act === "approve") Object.assign(c, { compliance: true, status: "Scheduled", approvedBy: who, approvedAt: entry.at });
-  else Object.assign(c, { compliance: false, status: "Drafting" });
-  c.review = null; save(); render();
+  record(c, act, who, note); apprOpen.delete(c.id); save(); render();
+}
+function bulkDecide(act) {
+  const who = (db.settings.attorney || "").trim();
+  if (!who) return ask("Enter the approving attorney's name at the top of the page first.");
+  const picked = db.content.filter(c => apprSel.has(c.id));
+  const ok = act === "approve" ? picked.filter(canApprove) : picked, skipped = picked.length - ok.length;
+  openDialog(`<h2>${act === "approve" ? `Approve ${ok.length} piece${ok.length === 1 ? "" : "s"}` : `Request changes on ${ok.length} piece${ok.length === 1 ? "" : "s"}`}</h2>
+    <ul class="list" style="max-height:160px;overflow:auto;margin-bottom:12px">${ok.map(c => `<li><span>${esc(c.title)}</span><span class="muted">${esc(c.channel)}</span></li>`).join("")}</ul>
+    ${skipped ? `<div class="flag warn">${skipped} selected piece${skipped === 1 ? " has" : "s have"} no draft copy or Drive file, so ${skipped === 1 ? "it" : "they"} will be skipped.</div>` : ""}
+    ${act === "approve" ? `<div class="label-sm" style="margin-top:10px">I confirm that each piece above meets every item</div>${CHECKLIST.map((t, i) => `<label class="ck"><input type="checkbox" class="bck"><span>${t}</span></label>`).join("")}` : ""}
+    <div class="fields" style="margin-top:12px"><label class="full">${act === "approve" ? "Note (optional)" : "What should the team change? (required)"}<textarea name="note"></textarea></label></div>
+    <div class="actions"><div></div><div style="display:flex;gap:8px"><button type="button" class="btn ghost" onclick="closeDialog()">Cancel</button><button class="btn ${act === "approve" ? "" : "danger"}" value="save" id="bulkGo" ${act === "approve" || !ok.length ? "disabled" : ""}>${act === "approve" ? "Approve all" : "Send back"}</button></div></div>`,
+    data => {
+      const note = (data.note || "").trim();
+      if (act === "changes" && !note) { ask("Add a note so the team knows what to change."); return false; }
+      ok.forEach(c => { record(c, act, who, note); apprOpen.delete(c.id); });
+      apprSel.clear();
+    });
+  if (act === "approve") document.querySelectorAll(".bck").forEach(x => x.onchange = () => { $("#bulkGo").disabled = !ok.length || ![...document.querySelectorAll(".bck")].every(y => y.checked); });
 }
 
 /* ---------- Metrics ---------- */
