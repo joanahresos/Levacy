@@ -186,7 +186,7 @@ const PILLARS = ["Real Estate Transactions", "Business Formation", "Commercial L
 const ACCOUNTS = [
   { ch: "LinkedIn", handle: "@attorneybishoy", url: "https://www.linkedin.com/in/attorneybishoy" },
   { ch: "Instagram", handle: "@attorneybishoy", url: "https://www.instagram.com/attorneybishoy" },
-  { ch: "Website / Blog", name: "Website", handle: "levacylegal.com", url: "https://levacylegal.com", noImport: true },
+  { ch: "Website / Blog", name: "Website", handle: "levacylegal.com", url: "https://levacylegal.com" },
 ];
 const FORMATS = ["Article", "Post", "Carousel", "Short video", "Newsletter", "Guide / PDF", "Event"];
 const STATUSES = ["Idea", "Drafting", "Attorney Review", "Scheduled", "Published"];
@@ -530,7 +530,7 @@ function metrics() {
   const label = metricRange + " days";
   const funnel = [["Reach", T.reach], ["Engagements", T.eng], ["Link clicks", T.clicks], ["Leads", T.leads], ["Consultations", T.consults]];
   return `
-  <header class="page"><div><h1>Metrics</h1><div class="sub">Performance of published content. LinkedIn and Instagram figures come from analytics imports. Leads and consultations are entered on each piece.</div></div>
+  <header class="page"><div><h1>Metrics</h1><div class="sub">Performance of published content. LinkedIn, Instagram and website figures come from analytics imports. Leads and consultations are entered on each piece.</div></div>
   <div class="toolbar" style="margin:0"><button class="btn ghost" onclick="importAnalytics()">Import analytics</button><select id="mrange">${rng}</select></div></header>
   <div class="grid kpis">
     ${kpi("Pieces published", fmt(T.n), delta(T.n, prev.n, label))}
@@ -553,6 +553,7 @@ function metrics() {
     ${top.map(c => `<tr class="row" onclick="editContent('${c.id}')"><td>${esc(c.title)}</td><td>${esc(c.channel)}</td><td>${fmtDate(c.date)}</td><td class="num">${fmt(c.reach)}</td><td class="num">${pct(c.engagements, c.reach).toFixed(1)}%</td><td class="num">${fmt(c.leads)}</td><td class="num">${fmt(c.consults)}</td></tr>`).join("")}
     </tbody></table>` : `<div class="empty">No published content in this range.</div>`}
   </div>
+  ${websiteCard()}
   <details style="margin-top:16px"><summary class="muted" style="cursor:pointer">Monthly figures as a table</summary>
     <div class="card" style="margin-top:8px"><table><thead><tr><th>Month</th><th class="num">Published</th><th class="num">Reach</th><th class="num">Engagements</th><th class="num">Clicks</th><th class="num">Leads</th><th class="num">Consults</th></tr></thead><tbody>
     ${monthly.map(m => `<tr><td>${monthLabel(m.k, true)}</td><td class="num">${m.n}</td><td class="num">${fmt(m.reach)}</td><td class="num">${fmt(m.eng)}</td><td class="num">${fmt(m.clicks)}</td><td class="num">${fmt(m.leads)}</td><td class="num">${fmt(m.consults)}</td></tr>`).join("")}
@@ -680,11 +681,16 @@ const IMPORT_HELP = {
     <li>The account must be a professional (business or creator) account linked to a Facebook Page or Meta Business Suite.</li>
     <li>Go to <b>business.facebook.com</b>, open <b>Insights</b>, then <b>Content</b>.</li>
     <li>Choose Instagram and a date range, then click <b>Export data</b> and pick CSV. Choose that file below.</li></ol>`,
+  "Website / Blog": `<b>Get the file from Google Analytics (levacylegal.com)</b><ol class="steps">
+    <li>Sign in at <b>analytics.google.com</b> and open the levacylegal.com property.</li>
+    <li>Go to <b>Reports</b>, then <b>Engagement</b>, then <b>Pages and screens</b>. Set the date range at the top right.</li>
+    <li>Click the <b>Share</b> icon at the top right, then <b>Download File</b>, then <b>Download CSV</b>. Choose that file below.</li></ol>
+    <div class="muted" style="margin-top:6px">Using another analytics tool? Export a page report with the page URL or title and views. The hub reads most formats.</div>`,
 };
 const COLS = {
-  url: /^(post url|post link|permalink|link|url)$/,
+  url: /^(post url|post link|permalink|link|url|page path( and screen class)?|page path \+ query string|landing page|page location|page url)$/,
   date: /^(post publish date|publish time|published|publish date|date published|created( date| time)?|date)$/,
-  text: /^(post title|title|description|caption|post text|post commentary|text|content)$/,
+  text: /^(post title|title|description|caption|post text|post commentary|text|content|page title( and screen class)?)$/,
   type: /^(post type|type|media type|format)$/,
   reach: /^(reach|accounts reached)$/,
   impressions: /^(impressions|post impressions)$/,
@@ -695,6 +701,8 @@ const COLS = {
   shares: /^(shares|reposts)$/,
   saves: /^saves$/,
   clicks: /^(clicks|link clicks|website clicks)$/,
+  users: /^(active users|total users|users|visitors|unique visitors)$/,
+  key: /^(key events|conversions|form submissions)$/,
 };
 const norm = v => String(v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 const num = v => { if (typeof v === "number") return v; const n = parseFloat(String(v ?? "").replace(/[, ]/g, "")); return isNaN(n) ? null : n; };
@@ -726,7 +734,13 @@ function parseCSV(text) {
 }
 async function readSheets(file) {
   const isCSV = /\.csv$/i.test(file.name) || file.type === "text/csv";
-  if (isCSV) return [parseCSV(await file.text())];
+  if (isCSV) {
+    const text = (await file.text()).replace(/^\uFEFF/, "");
+    const meta = {}; text.replace(/^#\s*(Start|End) date:\s*(\d{8})/gim, (_, k, d) => meta[k.toLowerCase()] = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`);
+    readSheets.meta = meta;
+    return [parseCSV(text.split(/\r?\n/).filter(l => !l.startsWith("#")).join("\n"))];
+  }
+  readSheets.meta = {};
   if (!window.XLSX) throw new Error("The Excel reader didn't load. Check your connection, or save the file as CSV and try again.");
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
   return wb.SheetNames.map(n => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: "" }));
@@ -734,7 +748,7 @@ async function readSheets(file) {
 function extractPosts(sheets) {
   const out = new Map();
   for (const rows of sheets) {
-    for (let h = 0; h < Math.min(rows.length, 20); h++) {
+    for (let h = 0; h < Math.min(rows.length, 40); h++) {
       const head = rows[h].map(norm);
       const isUrl = head.map(x => COLS.url.test(x));
       const hasMetric = head.some(x => ["reach", "impressions", "views", "eng", "likes"].some(k => COLS[k].test(x)));
@@ -753,7 +767,7 @@ function extractPosts(sheets) {
           const key = url || (date + "|" + text.slice(0, 60));
           const rec = out.get(key) || { url, text, date, type: "" };
           rec.date ||= date; rec.text ||= text; rec.url ||= url; rec.type ||= String(get("type") ?? "");
-          for (const k of ["reach", "impressions", "views", "eng", "likes", "comments", "shares", "saves", "clicks"]) {
+          for (const k of ["reach", "impressions", "views", "eng", "likes", "comments", "shares", "saves", "clicks", "users", "key"]) {
             const v = num(get(k)); if (v != null) rec[k] = Math.max(rec[k] ?? 0, v);
           }
           out.set(key, rec);
@@ -762,7 +776,7 @@ function extractPosts(sheets) {
       break;
     }
   }
-  return [...out.values()].filter(p => p.date || p.url).map(p => ({
+  return [...out.values()].filter(p => p.date || p.url || p.text).map(p => ({
     ...p,
     reachV: p.reach ?? p.impressions ?? p.views ?? 0,
     engV: p.eng ?? ((p.likes || 0) + (p.comments || 0) + (p.shares || 0) + (p.saves || 0)),
@@ -791,11 +805,69 @@ function titleFor(ch, p) {
   if (first) return first.length > 90 ? first.slice(0, 87).trimEnd() + "…" : first;
   return `${ch} post · ${fmtDate(p.date)}`;
 }
+
+/* Website (Google Analytics pages report): updates matching blog posts and keeps a site summary. */
+const pageTitle = t => String(t || "").split(/\s[|–—-]\s/)[0].trim();
+const tkey = t => norm(t).replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
+const pathOf = u => { try { return new URL(u, "https://levacylegal.com").pathname.replace(/\/$/, "") || "/"; } catch { return ""; } };
+function webMatch(p) {
+  const path = p.url ? pathOf(p.url) : "", t = tkey(pageTitle(p.text));
+  return db.content.find(c => c.channel === "Website / Blog" && (
+    (c.url && path && path !== "/" && pathOf(c.url) === path) ||
+    (t.length >= 12 && tkey(c.title).length >= 12 && (t.startsWith(tkey(c.title).slice(0, 28)) || tkey(c.title).startsWith(t.slice(0, 28)))) ||
+    slugMatch(path, c.title)));
+}
+function slugMatch(path, title) {
+  const words = (path.split("/").pop() || "").toLowerCase().split(/[-_]+/).filter(w => w.length >= 3);
+  if (words.length < 3) return false;
+  const tw = new Set(tkey(title).split(" "));
+  return words.filter(w => tw.has(w)).length / words.length >= 0.8;
+}
+function websitePreview(posts) {
+  const views = posts.reduce((a, p) => a + (p.views ?? p.reachV ?? 0), 0), key = posts.reduce((a, p) => a + (p.key || 0), 0);
+  const hasKey = posts.some(p => p.key != null);
+  const rows = posts.map(p => ({ p, m: webMatch(p) })).sort((a, b) => b.p.reachV - a.p.reachV);
+  const matched = rows.filter(r => r.m).length, m = readSheets.meta || {};
+  return `<div class="flag ok">Found <b>${posts.length}</b> pages with <b>${fmt(Math.round(views))}</b> views${hasKey ? ` and <b>${fmt(key)}</b> key events` : ""}${m.start ? `, ${fmtDate(m.start)} to ${fmtDate(m.end)}` : ""}. ${matched} match blog posts in the hub.</div>
+    ${hasKey ? `<label class="check" style="display:flex;margin-top:10px;font-size:13px"><input type="checkbox" name="keyAsLeads" id="impKey"> Count key events as leads on matched blog posts (use only if key events are contact-form or call clicks)</label>` : ""}
+    <div style="max-height:220px;overflow:auto;margin-top:10px"><table><thead><tr><th>Page</th><th class="num">Views</th>${hasKey ? `<th class="num">Key events</th>` : ""}<th>Hub item</th></tr></thead><tbody>
+    ${rows.slice(0, 30).map(({ p, m }) => `<tr><td>${esc(pageTitle(p.text) || p.url)}<div class="muted" style="font-size:11px">${esc(p.url ? pathOf(p.url) : "")}</div></td><td class="num">${fmt(Math.round(p.reachV))}</td>${hasKey ? `<td class="num">${fmt(p.key || 0)}</td>` : ""}<td class="muted" style="font-size:12px">${m ? "updates “" + esc(m.title.slice(0, 40)) + "”" : "site total only"}</td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="muted" style="font-size:12px;margin-top:8px">Pages that aren't blog posts in the hub (home, contact, practice areas) count toward the website totals on the Metrics page.</div>`;
+}
+function applyWebsite(posts, keyAsLeads, fileName) {
+  for (const p of posts) {
+    const c = webMatch(p); if (!c) continue;
+    c.reach = Math.round(p.reachV);
+    if (keyAsLeads && p.key != null) c.leads = Math.round(p.key);
+    if (!c.url && p.url) c.url = /^https?:/.test(p.url) ? p.url : "https://levacylegal.com" + (p.url.startsWith("/") ? "" : "/") + p.url;
+  }
+  const m = readSheets.meta || {};
+  const pages = posts.map(p => ({ path: p.url ? pathOf(p.url) : "", title: pageTitle(p.text), views: Math.round(p.reachV), users: p.users ?? null, key: p.key ?? null })).sort((a, b) => b.views - a.views);
+  db.website = { at: todayISO(), file: fileName, start: m.start || "", end: m.end || "",
+    views: pages.reduce((a, x) => a + x.views, 0), key: pages.some(x => x.key != null) ? pages.reduce((a, x) => a + (x.key || 0), 0) : null,
+    pageCount: pages.length, pages: pages.slice(0, 15) };
+}
+function websiteCard() {
+  const w = db.website;
+  if (!w) return `<div class="card" style="margin-top:16px"><h2>Website · levacylegal.com</h2><div class="empty">No website data yet. Import the Google Analytics “Pages and screens” report to see traffic and top pages.<br><br><button class="btn ghost" onclick="importAnalytics('Website / Blog')">Import website analytics</button></div></div>`;
+  return `<div class="card" style="margin-top:16px;overflow-x:auto"><h2>Website · levacylegal.com</h2>
+    <div class="muted" style="margin:-6px 0 12px;font-size:12px">${w.start ? `${fmtDate(w.start)} to ${fmtDate(w.end)} · ` : ""}imported ${fmtDate(w.at)} from Google Analytics</div>
+    <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px">
+      <div><div class="muted" style="font-size:12px">Page views</div><div style="font-size:24px;font-weight:600">${fmt(w.views)}</div></div>
+      <div><div class="muted" style="font-size:12px">Key events</div><div style="font-size:24px;font-weight:600">${w.key == null ? "—" : fmt(w.key)}</div></div>
+      <div><div class="muted" style="font-size:12px">Pages with traffic</div><div style="font-size:24px;font-weight:600">${fmt(w.pageCount)}</div></div>
+    </div>
+    <table><thead><tr><th>Top pages</th><th class="num">Views</th><th class="num">Users</th><th class="num">Key events</th></tr></thead><tbody>
+    ${w.pages.map(x => `<tr><td>${esc(x.title || x.path)}${x.title && x.path ? `<div class="muted" style="font-size:11px">${esc(x.path)}</div>` : ""}</td><td class="num">${fmt(x.views)}</td><td class="num">${x.users == null ? "—" : fmt(x.users)}</td><td class="num">${x.key == null ? "—" : fmt(x.key)}</td></tr>`).join("")}
+    </tbody></table></div>`;
+}
+
 function importAnalytics(preset = "LinkedIn") {
   let posts = [], fileName = "";
   openDialog(`<h2>Import analytics</h2>
     <div class="fields">
-      <label>Channel<select name="ch" id="impCh">${ACCOUNTS.filter(a => !a.noImport).map(a => `<option ${a.ch === preset ? "selected" : ""}>${a.ch}</option>`).join("")}</select></label>
+      <label>Channel<select name="ch" id="impCh">${ACCOUNTS.filter(a => !a.noImport).map(a => `<option value="${a.ch}" ${a.ch === preset ? "selected" : ""}>${a.name || a.ch}</option>`).join("")}</select></label>
       <label>Export file (.xlsx or .csv)<input type="file" id="impFile" accept=".csv,.xlsx,.xls"></label>
     </div>
     <div id="impHelp" style="margin-top:14px;font-size:13px"></div>
@@ -803,6 +875,7 @@ function importAnalytics(preset = "LinkedIn") {
     <div class="actions"><div></div><div style="display:flex;gap:8px"><button type="button" class="btn ghost" onclick="closeDialog()">Cancel</button><button class="btn" id="impGo" value="save" disabled>Import</button></div></div>`,
     data => {
       const ch = data.ch, removeOld = !!data.removeOld;
+      if (ch === "Website / Blog") { applyWebsite(posts, !!data.keyAsLeads, fileName); db.imports = { ...(db.imports || {}), [ch]: { at: todayISO(), file: fileName, n: posts.length } }; return; }
       const plan = planImport(ch, posts, removeOld);
       if (removeOld) db.content = db.content.filter(c => !(c.channel === ch && !c.source && c.status === "Published"));
       for (const { p, match } of plan) {
@@ -818,6 +891,7 @@ function importAnalytics(preset = "LinkedIn") {
   const preview = () => {
     const ch = $("#impCh").value, out = $("#impOut"), go = $("#impGo");
     if (!posts.length) { go.disabled = true; return; }
+    if (ch === "Website / Blog") { out.innerHTML = websitePreview(posts); go.disabled = false; return; }
     const oldCount = db.content.filter(c => c.channel === ch && !c.source && c.status === "Published").length;
     const removeOld = $("#impRemove") ? $("#impRemove").checked : true;
     const plan = planImport(ch, posts, removeOld);
