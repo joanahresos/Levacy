@@ -54,6 +54,9 @@ const CONFIG = {
     bishoy: 'Bishoy Habib',
     pishoy: 'Bishoy Habib', // common mis-transcriptions
     bishoa: 'Bishoy Habib',
+    shoaibb: 'Bishoy Habib',
+    deshoy: 'Bishoy Habib',
+    deshore: 'Bishoy Habib',
     tyra: 'Tyra Read',
     jessica: 'Jessica Moses',
   },
