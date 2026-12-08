@@ -474,16 +474,21 @@ function loadCalls_(timeLeft) {
   const items = queue.getRange(1, 1, last, 2).getValues();
 
   const sheet = getLogSheet_();
+  // Calls already in the tab: id -> true, or 'needs-summary' when the
+  // summary cell is blank (e.g. rows added by hand or before the key was set).
   const known = {};
   if (sheet.getLastRow() >= 2) {
-    sheet.getRange(2, COL['Call ID'], sheet.getLastRow() - 1, 1).getValues()
-      .forEach(([id]) => { if (id) known[id] = true; });
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, HEADERS.length).getValues().forEach((row) => {
+      const id = row[COL['Call ID'] - 1];
+      if (id) known[id] = row[COL['Call Summary'] - 1] ? true : 'needs-summary';
+    });
   }
 
   let pending = [];
   let doneRows = [];
+  let summaries = []; // [callId, text] for rows already in the tab
   const flush = () => {
-    if (!pending.length && !doneRows.length) return;
+    if (!pending.length && !doneRows.length && !summaries.length) return;
     const lock = LockService.getScriptLock(); // don't collide with live webhooks
     lock.waitLock(30000);
     try {
@@ -494,12 +499,17 @@ function loadCalls_(timeLeft) {
         sheet.getRange(start, COL['Date / Time (ET)'], pending.length, 1).setNumberFormat('yyyy-mm-dd h:mm am/pm');
         sortNewestFirst();
       }
+      summaries.forEach(([id, text]) => {
+        const row = findRowByCallId_(sheet, id); // looked up now: live calls shift rows
+        if (row) sheet.getRange(row, COL['Call Summary']).setValue(text);
+      });
       doneRows.forEach((r) => queue.getRange(r, 2).setValue('done'));
     } finally {
       lock.releaseLock();
     }
     pending = [];
     doneRows = [];
+    summaries = [];
   };
 
   let remaining = 0;
@@ -518,7 +528,14 @@ function loadCalls_(timeLeft) {
         pageToken: token,
       });
       (body.data || []).forEach((call) => {
-        if (!call.id || known[call.id]) return;
+        if (!call.id) return;
+        if (known[call.id] === 'needs-summary') {
+          const text = call.answeredAt ? fetchSummary_(call.id) : '';
+          if (text) summaries.push([call.id, text]);
+          known[call.id] = true;
+          return;
+        }
+        if (known[call.id]) return;
         if (new Date(call.createdAt) < new Date(CONFIG.BACKFILL_START)) return;
         if (!call.participants && participants.length) call.participants = participants;
         const summary = call.answeredAt ? fetchSummary_(call.id) : '';
@@ -529,7 +546,7 @@ function loadCalls_(timeLeft) {
     } while (token);
 
     doneRows.push(i + 1);
-    if (pending.length >= 200) flush();
+    if (pending.length + summaries.length >= 200) flush();
   }
   flush();
   progress_('Calls logged so far: ' + Math.max(0, sheet.getLastRow() - 1) +
