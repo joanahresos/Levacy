@@ -44,6 +44,17 @@ const CONFIG = {
     USw12QhZDr: 'Tyra Read',
     US0KQTDeFX: 'Jessica Moses',
   },
+
+  // "Handled By" is the person who actually picked up, taken from how they
+  // introduce themselves at the start of the call transcript ("This is Taylor
+  // speaking", "my name is ..."). Quo's own user is used only when no name is
+  // heard. Map a spoken first name (lowercase) to the name to show; names not
+  // listed here are shown as heard. Add misheard versions here too.
+  ANSWERER_NAMES: {
+    bishoy: 'Bishoy Habib',
+    tyra: 'Tyra Read',
+    jessica: 'Jessica Moses',
+  },
 };
 
 const HEADERS = [
@@ -106,10 +117,16 @@ function handleEvent_(event) {
     if (!isOurLine_(obj) || !obj.id) return;
     const sheet = getLogSheet_();
     if (findRowByCallId_(sheet, obj.id)) return; // Quo retried; already logged
-    const row = buildRow_(obj, takePendingSummary_(obj.id) || '');
+    const held = takeHeld_(obj.id);
+    const row = buildRow_(obj, held.summary || '');
+    if (held.answerer && obj.answeredAt) row[COL['Handled By'] - 1] = held.answerer;
     insertAtTop_(sheet, [row]);
   } else if (type === 'call.summary.completed') {
     addSummary_(obj);
+  } else if (type === 'call.transcript.completed') {
+    const callId = obj.callId || obj.id;
+    const name = answererFromDialogue_(obj.dialogue || []);
+    if (callId && name) setOrHold_(callId, 'answerer', name);
   }
 }
 
@@ -198,22 +215,8 @@ function addSummary_(obj) {
   if (!callId) return;
   const status = obj.status || obj.processingStatus;
   if (status && status !== 'completed') return;
-
   const text = formatSummary_(obj);
-  if (!text) return;
-
-  const sheet = getLogSheet_();
-  const row = findRowByCallId_(sheet, callId);
-  if (row) {
-    sheet.getRange(row, COL['Call Summary']).setValue(text);
-  } else {
-    // The summary can arrive before the call event; hold it until the row
-    // exists. Held summaries older than two days (e.g. for calls on other
-    // lines) are dropped.
-    const props = PropertiesService.getScriptProperties();
-    pruneHeldSummaries_(props);
-    props.setProperty('summary_' + callId, JSON.stringify({ t: Date.now(), text: text }));
-  }
+  if (text) setOrHold_(callId, 'summary', text);
 }
 
 function formatSummary_(obj) {
@@ -228,28 +231,99 @@ function formatSummary_(obj) {
   return lines.join('\n');
 }
 
-function takePendingSummary_(callId) {
-  const props = PropertiesService.getScriptProperties();
-  const key = 'summary_' + callId;
-  const raw = props.getProperty(key);
-  if (!raw) return '';
-  props.deleteProperty(key);
-  try {
-    return JSON.parse(raw).text || '';
-  } catch (err) {
-    return raw;
+/**
+ * Writes the summary or answerer into the call's row. The summary and
+ * transcript can arrive before the call event; then the value is held until
+ * the row exists. Held values older than two days (e.g. for calls on other
+ * lines) are dropped.
+ */
+function setOrHold_(callId, field, value) {
+  const sheet = getLogSheet_();
+  const row = findRowByCallId_(sheet, callId);
+  if (row) {
+    if (field === 'summary') {
+      sheet.getRange(row, COL['Call Summary']).setValue(value);
+    } else if (sheet.getRange(row, COL['Answered / Missed']).getValue() === 'Answered' ||
+               sheet.getRange(row, COL['Direction']).getValue() === 'Outbound') {
+      sheet.getRange(row, COL['Handled By']).setValue(value);
+    }
+    return;
   }
+  const props = PropertiesService.getScriptProperties();
+  pruneHeld_(props);
+  const key = 'held_' + callId;
+  let held = {};
+  try { held = JSON.parse(props.getProperty(key) || '{}'); } catch (err) { held = {}; }
+  held[field] = value;
+  held.t = Date.now();
+  props.setProperty(key, JSON.stringify(held));
 }
 
-function pruneHeldSummaries_(props) {
+function takeHeld_(callId) {
+  const props = PropertiesService.getScriptProperties();
+  const key = 'held_' + callId;
+  const raw = props.getProperty(key);
+  if (!raw) return {};
+  props.deleteProperty(key);
+  try { return JSON.parse(raw); } catch (err) { return {}; }
+}
+
+function pruneHeld_(props) {
   const all = props.getProperties();
   const cutoff = Date.now() - 2 * 24 * 3600 * 1000;
   Object.keys(all).forEach((k) => {
-    if (k.indexOf('summary_') !== 0) return;
+    if (k.indexOf('held_') !== 0 && k.indexOf('summary_') !== 0) return;
     let t = 0;
     try { t = JSON.parse(all[k]).t || 0; } catch (err) { /* old format */ }
     if (t < cutoff) props.deleteProperty(k);
   });
+}
+
+// ---------------------------------------------------------------- answerer --
+
+const NOT_NAMES_ = ('levacy legal law odyssey legacy the a an attorney attorneys office firm group ' +
+  'calling regarding about just going okay ok yes yeah hello hi hey how mr mrs ms miss dr doctor ' +
+  'from with your our me him her it this that there here who what speaking reception front desk ' +
+  'florida tampa monday tuesday wednesday thursday friday saturday sunday').split(' ');
+
+/**
+ * Finds who answered from the first things said on our side of the call:
+ * "This is Taylor speaking", "Taylor speaking", "my name is Taylor",
+ * "you're speaking with Taylor". Returns '' when no name is said.
+ */
+function answererFromDialogue_(dialogue) {
+  if (!dialogue || !dialogue.length) return '';
+  const ours = normalize_(CONFIG.INBOX_PHONE_NUMBER);
+  let lines = dialogue.filter((d) => d && (d.userId || normalize_(d.identifier) === ours));
+  if (!lines.length) lines = dialogue; // sides unknown: use everything said first
+  const text = lines.slice(0, 8).map((d) => d.content || '').join(' ');
+
+  const patterns = [
+    /\b(?:this is|my name is|you(?:'re| are) speaking (?:with|to))\s+([A-Z][a-zA-Z'-]+)/g,
+    /\b([A-Z][a-zA-Z'-]+)\s+speaking\b/g,
+  ];
+  const found = [];
+  patterns.forEach((re) => {
+    let m;
+    while ((m = re.exec(text))) found.push({ at: m.index, name: m[1] });
+  });
+  found.sort((a, b) => a.at - b.at);
+  for (const f of found) {
+    const key = f.name.toLowerCase();
+    if (NOT_NAMES_.indexOf(key) !== -1) continue;
+    return CONFIG.ANSWERER_NAMES[key] || f.name.charAt(0).toUpperCase() + f.name.slice(1);
+  }
+  return '';
+}
+
+/** Backfill: who answered a past call, from its transcript ('' if unknown). */
+function fetchAnswerer_(callId) {
+  try {
+    const body = quoGet_('/call-transcripts/' + encodeURIComponent(callId), {});
+    return answererFromDialogue_((body.data && body.data.dialogue) || []);
+  } catch (err) {
+    return ''; // no transcript for this call
+  }
 }
 
 // ---------------------------------------------------------------- contacts --
@@ -474,21 +548,21 @@ function loadCalls_(timeLeft) {
   const items = queue.getRange(1, 1, last, 2).getValues();
 
   const sheet = getLogSheet_();
-  // Calls already in the tab: id -> true, or 'needs-summary' when the
-  // summary cell is blank (e.g. rows added by hand or before the key was set).
-  const known = {};
+  // Calls already in the tab. Answered ones get "Handled By" corrected from
+  // the transcript, and a summary if the cell is blank.
+  const known = {}; // id -> { needsSummary } until visited, then true
   if (sheet.getLastRow() >= 2) {
     sheet.getRange(2, 1, sheet.getLastRow() - 1, HEADERS.length).getValues().forEach((row) => {
       const id = row[COL['Call ID'] - 1];
-      if (id) known[id] = row[COL['Call Summary'] - 1] ? true : 'needs-summary';
+      if (id) known[id] = { needsSummary: !row[COL['Call Summary'] - 1] };
     });
   }
 
   let pending = [];
   let doneRows = [];
-  let summaries = []; // [callId, text] for rows already in the tab
+  let updates = []; // [callId, summary or '', answerer or ''] for rows already in the tab
   const flush = () => {
-    if (!pending.length && !doneRows.length && !summaries.length) return;
+    if (!pending.length && !doneRows.length && !updates.length) return;
     const lock = LockService.getScriptLock(); // don't collide with live webhooks
     lock.waitLock(30000);
     try {
@@ -499,9 +573,11 @@ function loadCalls_(timeLeft) {
         sheet.getRange(start, COL['Date / Time (ET)'], pending.length, 1).setNumberFormat('yyyy-mm-dd h:mm am/pm');
         sortNewestFirst();
       }
-      summaries.forEach(([id, text]) => {
+      updates.forEach(([id, text, name]) => {
         const row = findRowByCallId_(sheet, id); // looked up now: live calls shift rows
-        if (row) sheet.getRange(row, COL['Call Summary']).setValue(text);
+        if (!row) return;
+        if (text) sheet.getRange(row, COL['Call Summary']).setValue(text);
+        if (name) sheet.getRange(row, COL['Handled By']).setValue(name);
       });
       doneRows.forEach((r) => queue.getRange(r, 2).setValue('done'));
     } finally {
@@ -509,7 +585,7 @@ function loadCalls_(timeLeft) {
     }
     pending = [];
     doneRows = [];
-    summaries = [];
+    updates = [];
   };
 
   let remaining = 0;
@@ -529,24 +605,30 @@ function loadCalls_(timeLeft) {
       });
       (body.data || []).forEach((call) => {
         if (!call.id) return;
-        if (known[call.id] === 'needs-summary') {
-          const text = call.answeredAt ? fetchSummary_(call.id) : '';
-          if (text) summaries.push([call.id, text]);
+        if (known[call.id] === true) return;
+        if (known[call.id]) { // already in the tab, not yet checked
+          if (call.answeredAt) {
+            const text = known[call.id].needsSummary ? fetchSummary_(call.id) : '';
+            const name = fetchAnswerer_(call.id);
+            if (text || name) updates.push([call.id, text, name]);
+          }
           known[call.id] = true;
           return;
         }
-        if (known[call.id]) return;
         if (new Date(call.createdAt) < new Date(CONFIG.BACKFILL_START)) return;
         if (!call.participants && participants.length) call.participants = participants;
         const summary = call.answeredAt ? fetchSummary_(call.id) : '';
-        pending.push(buildRow_(call, summary));
+        const row = buildRow_(call, summary);
+        const name = call.answeredAt ? fetchAnswerer_(call.id) : '';
+        if (name) row[COL['Handled By'] - 1] = name;
+        pending.push(row);
         known[call.id] = true;
       });
       token = body.nextPageToken || '';
     } while (token);
 
     doneRows.push(i + 1);
-    if (pending.length + summaries.length >= 200) flush();
+    if (pending.length + updates.length >= 200) flush();
   }
   flush();
   progress_('Calls logged so far: ' + Math.max(0, sheet.getLastRow() - 1) +

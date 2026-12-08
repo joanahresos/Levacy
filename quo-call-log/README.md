@@ -15,7 +15,7 @@ Past calls since **June 1, 2026** can be loaded once with the backfill below.
 | Direction | Inbound / Outbound |
 | Answered / Missed | Answered, Missed, Missed (voicemail), or No answer for outbound calls |
 | Duration | Talk time, e.g. 2m 10s |
-| Handled By | The team member who answered or placed the call |
+| Handled By | Who actually answered, from how they introduce themselves in the transcript ("This is Taylor speaking"). Falls back to Quo's user when no name is said. |
 | Call Summary | Quo's AI summary and next steps |
 | Call ID | Quo's call ID, used to avoid duplicate rows |
 
@@ -46,7 +46,7 @@ the sheet (`Code.gs`). Nothing else needs to run.
 ### 3. Point Quo at it
 1. In Quo: **Settings → Integrations → Webhooks → Create webhook**.
 2. URL: the webhook URL from step 2.4.
-3. Events: **call.completed** and **call.summary.completed**.
+3. Events: **call.completed**, **call.summary.completed** and **call.transcript.completed**.
 4. Phone number: **Levacy Legal (813) 553-2699** (if Quo asks).
 5. Save, then make a short test call to the Levacy line. The row should
    appear within a few seconds.
@@ -73,6 +73,12 @@ If it hits the same error 3 times in a row it stops and writes the error to
 **Quo Webhook Log**; send me that line. Running **continueBackfill** picks up
 where it stopped. Running **startBackfill** again is also safe: calls already
 in the tab are never added twice.
+
+## Handled By names
+The script takes the first name the answering person says ("This is ___
+speaking", "___ speaking", "my name is ___", "you're speaking with ___").
+To show a full name, or to fix a name the transcript keeps mishearing, add it
+to `ANSWERER_NAMES` near the top of `Code.gs`, e.g. `taylor: 'Tyra Read',`.
 
 ## Contact names
 The script looks up each number in the **Quo Contacts** tab (column A phone,
