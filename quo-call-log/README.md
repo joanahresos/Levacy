@@ -3,7 +3,9 @@
 Every call on the **Levacy Legal** line, (813) 553-2699, is added to the
 **Jo- ALL CALLS TRACKER** tab of the Levacy Legal Lead Tracker 2026 sheet as soon as the call ends. When Quo
 finishes the AI summary, usually a minute or two later, it is added to the
-same row.
+same row. **The newest call is always at the top** (row 2).
+
+Past calls since **June 1, 2026** can be loaded once with the backfill below.
 
 | Column | What it shows |
 |---|---|
@@ -52,17 +54,32 @@ the sheet (`Code.gs`). Nothing else needs to run.
 > Call summaries need Quo's call summaries/transcription turned on for the
 > line, which requires the Business plan or higher.
 
+## Load past calls (since June 1, 2026)
+1. In Quo: **Settings → API** → **Generate API key**. Copy it.
+2. In Apps Script: **Project Settings** (gear icon) → **Script properties** →
+   **Add script property**: name `QUO_API_KEY`, value = your key → Save.
+   (The key stays in the script's settings, not in the sheet.)
+3. Select **startBackfill** in the function dropdown → **Run**. Approve the new
+   permissions it asks for (connecting to Quo and running on a timer).
+
+It first refills the **Quo Contacts** tab from Quo, then loads calls in
+batches of about 5 minutes and continues by itself every 5 minutes until
+done. With around 3,000 calls, expect about an hour or two. You can close the
+sheet meanwhile. Progress lines ("Calls logged so far: …", then "Backfill
+finished.") appear in the **Quo Webhook Log** tab. The tab stays sorted newest
+first throughout, and live calls keep coming in at the top.
+
+If it hits the same error 3 times in a row it stops and writes the error to
+**Quo Webhook Log**; send me that line. Running **continueBackfill** picks up
+where it stopped. Running **startBackfill** again is also safe: calls already
+in the tab are never added twice.
+
 ## Contact names
 The script looks up each number in the **Quo Contacts** tab (column A phone,
-column B name), then in the Lead Tracker. To keep it in sync with Quo automatically (optional):
-
-1. In Quo: **Settings → API** → create an API key.
-2. In Apps Script: **Project Settings → Script properties → Add**:
-   `QUO_API_KEY` = your key.
-3. Run **syncContactsFromQuo** once. It refills the Quo Contacts tab and fills in
-   any blank names in the log.
-4. **Triggers** (clock icon) → **Add trigger** → `syncContactsFromQuo`,
-   time-driven, day timer.
+column B name), then in the Lead Tracker's Full Name / Phone columns.
+The backfill fills Quo Contacts once. To keep it in sync with Quo daily
+(optional): **Triggers** (clock icon) → **Add trigger** →
+`syncContactsFromQuo`, time-driven, day timer.
 
 Without an API key you can also type names into the Quo Contacts tab by hand,
 then run **fillMissingContactNames**.
@@ -73,6 +90,7 @@ then run **fillMissingContactNames**.
   has access set to *Anyone*. If it has entries but no rows, the event came
   from a different line or in a format the script didn't expect. The raw event
   is saved there for checking.
+- **Rows out of order** (e.g. after a manual edit): run **sortNewestFirst**.
 - **After editing the code**: use **Deploy → Manage deployments → Edit →
   Version: New version** so the existing URL picks up the change.
 - Quo may report a failed delivery: Google answers webhooks with a redirect.

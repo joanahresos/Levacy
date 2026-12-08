@@ -1,11 +1,14 @@
 /**
- * Levacy Legal — real-time Quo call log for Google Sheets.
+ * Levacy Legal — Quo call log for Google Sheets.
  *
- * Quo sends a webhook to this script the moment a call ends
+ * Live: Quo sends a webhook to this script the moment a call ends
  * (call.completed) and again when the AI call summary is ready
  * (call.summary.completed). Each call becomes one row in the
- * "Jo- ALL CALLS TRACKER" tab;
- * the summary is filled into the same row when it arrives.
+ * "Jo- ALL CALLS TRACKER" tab, newest at the top; the summary is filled into
+ * the same row when it arrives.
+ *
+ * Past calls: run startBackfill() once (needs a Quo API key). It loads every
+ * call since BACKFILL_START in batches, then keeps the tab sorted newest first.
  *
  * Setup steps are in README.md next to this file.
  */
@@ -22,12 +25,18 @@ const CONFIG = {
   LOG_SHEET: 'Jo- ALL CALLS TRACKER',
   CONTACTS_SHEET: 'Quo Contacts',
   DEBUG_SHEET: 'Quo Webhook Log', // raw events, kept for troubleshooting
+  DEBUG_MAX_ROWS: 500,
+  QUEUE_SHEET: 'Quo Backfill Queue', // hidden, removed when the backfill ends
 
   // Second place to look up names: this tab's "Full Name" and "Phone" columns.
   LEADS_SHEET: 'Lead Tracker',
   LEADS_NAME_HEADER: 'Full Name',
   LEADS_PHONE_HEADER: 'Phone',
-  DEBUG_MAX_ROWS: 500,
+
+  // Past calls are loaded from this moment on (midnight June 1, 2026, Eastern).
+  BACKFILL_START: '2026-06-01T04:00:00Z',
+
+  QUO_API: 'https://api.openphone.com/v1',
 
   // Quo user IDs -> names, for the "Handled By" column.
   USERS: {
@@ -75,7 +84,7 @@ function doPost(e) {
     logRaw_(event);
     handleEvent_(event);
   } catch (err) {
-    logRaw_({ type: 'script-error', error: String(err && err.stack || err) });
+    logRaw_({ type: 'script-error', error: String((err && err.stack) || err) });
   } finally {
     lock.releaseLock();
   }
@@ -94,33 +103,32 @@ function handleEvent_(event) {
   const obj = (event.data && (event.data.object || event.data.resource)) || {};
 
   if (type === 'call.completed') {
-    if (!isOurLine_(obj)) return;
-    addCallRow_(obj);
+    if (!isOurLine_(obj) || !obj.id) return;
+    const sheet = getLogSheet_();
+    if (findRowByCallId_(sheet, obj.id)) return; // Quo retried; already logged
+    const row = buildRow_(obj, takePendingSummary_(obj.id) || '');
+    insertAtTop_(sheet, [row]);
   } else if (type === 'call.summary.completed') {
     addSummary_(obj);
   }
 }
 
-// ---------------------------------------------------------------- calls -----
+// ---------------------------------------------------------------- rows ------
 
 function isOurLine_(call) {
   if (call.phoneNumberId) return call.phoneNumberId === CONFIG.INBOX_PHONE_NUMBER_ID;
-  const nums = [].concat(call.from || [], call.to || []).map(normalize_);
+  const nums = [].concat(call.from || [], call.to || [], call.participants || []).map(normalize_);
   return nums.indexOf(normalize_(CONFIG.INBOX_PHONE_NUMBER)) !== -1;
 }
 
-function addCallRow_(call) {
-  const callId = call.id;
-  if (!callId) return;
-  const sheet = getLogSheet_();
-  if (findRowByCallId_(sheet, callId)) return; // Quo retried; already logged
-
+/** Turns a Quo call record (webhook or API) into a sheet row. */
+function buildRow_(call, summaryText) {
   const direction = String(call.direction || '').toLowerCase(); // incoming | outgoing
   const ours = normalize_(CONFIG.INBOX_PHONE_NUMBER);
-  const parties = (direction === 'outgoing' ? [].concat(call.to || []) : [].concat(call.from || []))
-    .concat([].concat(call.from || [], call.to || []))
-    .filter((n) => n && normalize_(n) !== ours);
-  const otherParty = parties.length ? parties[0] : '';
+  const preferred = direction === 'outgoing' ? call.to : call.from;
+  const otherParty = []
+    .concat(preferred || [], call.participants || [], call.from || [], call.to || [])
+    .filter((n) => n && normalize_(n) !== ours)[0] || '';
 
   const answered = !!call.answeredAt;
   let outcome;
@@ -129,8 +137,11 @@ function addCallRow_(call) {
   else outcome = call.voicemail ? 'Missed (voicemail)' : 'Missed';
 
   const seconds = durationSeconds_(call);
+  const userId = direction === 'outgoing'
+    ? call.initiatedBy || call.userId
+    : call.answeredBy || call.userId;
   const handledBy = answered || direction === 'outgoing'
-    ? CONFIG.USERS[call.answeredBy || call.userId] || call.answeredBy || call.userId || ''
+    ? CONFIG.USERS[userId] || userId || ''
     : '';
 
   const when = new Date(call.createdAt || Date.now());
@@ -145,21 +156,39 @@ function addCallRow_(call) {
   row[COL['Answered / Missed'] - 1] = outcome;
   row[COL['Duration'] - 1] = seconds == null ? '' : formatDuration_(seconds);
   row[COL['Handled By'] - 1] = handledBy;
-  row[COL['Call Summary'] - 1] = takePendingSummary_(callId) || '';
-  row[COL['Call ID'] - 1] = callId;
-
-  sheet.appendRow(row);
-  const r = sheet.getLastRow();
-  sheet.getRange(r, COL['Date / Time (ET)']).setNumberFormat('yyyy-mm-dd h:mm am/pm');
-  sheet.getRange(r, COL['Phone Number']).setNumberFormat('@'); // keep as text
+  row[COL['Call Summary'] - 1] = summaryText || '';
+  row[COL['Call ID'] - 1] = call.id;
+  return row;
 }
 
 function durationSeconds_(call) {
+  if (!call.answeredAt) return 0;
   if (typeof call.duration === 'number') return call.duration;
-  if (call.answeredAt && call.completedAt) {
+  if (call.completedAt) {
     return Math.max(0, Math.round((new Date(call.completedAt) - new Date(call.answeredAt)) / 1000));
   }
-  return call.answeredAt ? null : 0;
+  return null;
+}
+
+/** Puts rows directly under the header so the newest call is on top. */
+function insertAtTop_(sheet, rows) {
+  if (!rows.length) return;
+  if (sheet.getLastRow() >= 2) sheet.insertRowsBefore(2, rows.length);
+  else sheet.insertRowsAfter(1, rows.length);
+  const range = sheet.getRange(2, 1, rows.length, HEADERS.length);
+  sheet.getRange(2, COL['Phone Number'], rows.length, 1).setNumberFormat('@');
+  range.setValues(rows).setFontWeight('normal');
+  sheet.getRange(2, COL['Date / Time (ET)'], rows.length, 1).setNumberFormat('yyyy-mm-dd h:mm am/pm');
+  sheet.getRange(2, COL['Call Summary'], rows.length, 1).setWrap(true);
+}
+
+/** Sorts every call newest first. */
+function sortNewestFirst() {
+  const sheet = getLogSheet_();
+  const last = sheet.getLastRow();
+  if (last < 3) return;
+  sheet.getRange(2, 1, last - 1, HEADERS.length)
+    .sort({ column: COL['Date / Time (ET)'], ascending: false });
 }
 
 // ---------------------------------------------------------------- summaries -
@@ -178,9 +207,12 @@ function addSummary_(obj) {
   if (row) {
     sheet.getRange(row, COL['Call Summary']).setValue(text);
   } else {
-    // The summary can arrive before the call event; hold it until the row exists.
-    // (Summaries for calls on other lines are also held and simply never used.)
-    PropertiesService.getScriptProperties().setProperty('summary_' + callId, text);
+    // The summary can arrive before the call event; hold it until the row
+    // exists. Held summaries older than two days (e.g. for calls on other
+    // lines) are dropped.
+    const props = PropertiesService.getScriptProperties();
+    pruneHeldSummaries_(props);
+    props.setProperty('summary_' + callId, JSON.stringify({ t: Date.now(), text: text }));
   }
 }
 
@@ -199,12 +231,30 @@ function formatSummary_(obj) {
 function takePendingSummary_(callId) {
   const props = PropertiesService.getScriptProperties();
   const key = 'summary_' + callId;
-  const text = props.getProperty(key);
-  if (text) props.deleteProperty(key);
-  return text;
+  const raw = props.getProperty(key);
+  if (!raw) return '';
+  props.deleteProperty(key);
+  try {
+    return JSON.parse(raw).text || '';
+  } catch (err) {
+    return raw;
+  }
+}
+
+function pruneHeldSummaries_(props) {
+  const all = props.getProperties();
+  const cutoff = Date.now() - 2 * 24 * 3600 * 1000;
+  Object.keys(all).forEach((k) => {
+    if (k.indexOf('summary_') !== 0) return;
+    let t = 0;
+    try { t = JSON.parse(all[k]).t || 0; } catch (err) { /* old format */ }
+    if (t < cutoff) props.deleteProperty(k);
+  });
 }
 
 // ---------------------------------------------------------------- contacts --
+
+let contactMap_ = null; // phone digits -> name, built once per run
 
 /**
  * Looks the number up in the "Quo Contacts" tab (column A phone, column B
@@ -212,17 +262,15 @@ function takePendingSummary_(callId) {
  */
 function lookupContact_(phone) {
   if (!phone) return '';
-  const target = normalize_(phone);
+  if (!contactMap_) contactMap_ = buildContactMap_();
+  return contactMap_[normalize_(phone)] || '';
+}
+
+function buildContactMap_() {
+  const map = {};
   const ss = SpreadsheetApp.getActive();
 
-  const contacts = ss.getSheetByName(CONFIG.CONTACTS_SHEET);
-  if (contacts && contacts.getLastRow() >= 2) {
-    const values = contacts.getRange(2, 1, contacts.getLastRow() - 1, 2).getValues();
-    for (const [num, name] of values) {
-      if (num && name && normalize_(num) === target) return name;
-    }
-  }
-
+  // Lead Tracker first, top to bottom, so later entries win ...
   const leads = ss.getSheetByName(CONFIG.LEADS_SHEET);
   if (leads && leads.getLastRow() >= 2) {
     const data = leads.getDataRange().getValues();
@@ -230,42 +278,38 @@ function lookupContact_(phone) {
     const nameCol = header.indexOf(CONFIG.LEADS_NAME_HEADER);
     const phoneCol = header.indexOf(CONFIG.LEADS_PHONE_HEADER);
     if (nameCol !== -1 && phoneCol !== -1) {
-      // Newest leads are lower down, so search from the bottom.
-      for (let i = data.length - 1; i >= 1; i--) {
-        const num = data[i][phoneCol];
-        const name = data[i][nameCol];
-        if (num && name && normalize_(num) === target) return name;
+      for (let i = 1; i < data.length; i++) {
+        const num = normalize_(data[i][phoneCol]);
+        if (num && data[i][nameCol]) map[num] = data[i][nameCol];
       }
     }
   }
-  return '';
+
+  // ... then Quo contacts, which take priority.
+  const contacts = ss.getSheetByName(CONFIG.CONTACTS_SHEET);
+  if (contacts && contacts.getLastRow() >= 2) {
+    contacts.getRange(2, 1, contacts.getLastRow() - 1, 2).getValues().forEach(([num, name]) => {
+      if (num && name) map[normalize_(num)] = name;
+    });
+  }
+  return map;
 }
 
 /**
- * Optional: refills the "Contacts" tab from Quo. Needs a Quo API key saved as
- * the script property QUO_API_KEY. Run it once by hand, then add a daily
- * time-driven trigger for it (see README).
+ * Refills the "Quo Contacts" tab from Quo. Needs the script property
+ * QUO_API_KEY. Also runs at the start of the backfill.
  */
 function syncContactsFromQuo() {
-  const key = PropertiesService.getScriptProperties().getProperty('QUO_API_KEY');
-  if (!key) throw new Error('Save your Quo API key as the script property QUO_API_KEY first.');
-
   const rows = [];
   let pageToken = '';
   do {
-    const url = 'https://api.openphone.com/v1/contacts?maxResults=50' +
-      (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
-    const res = UrlFetchApp.fetch(url, { headers: { Authorization: key }, muteHttpExceptions: true });
-    if (res.getResponseCode() !== 200) {
-      throw new Error('Quo API returned ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
-    }
-    const body = JSON.parse(res.getContentText());
+    const body = quoGet_('/contacts', { maxResults: 50, pageToken: pageToken });
     (body.data || []).forEach((c) => {
       const f = c.defaultFields || c;
       const name = [f.firstName, f.lastName].filter(Boolean).join(' ') || f.company || '';
       const label = f.company && name !== f.company ? name + ' — ' + f.company : name;
       (f.phoneNumbers || []).forEach((p) => {
-        if (p && p.value) rows.push([p.value, label]);
+        if (p && p.value && label) rows.push([p.value, label]);
       });
     });
     pageToken = body.nextPageToken || '';
@@ -278,36 +322,310 @@ function syncContactsFromQuo() {
     sheet.getRange(2, 1, rows.length, 1).setNumberFormat('@');
     sheet.getRange(2, 1, rows.length, 2).setValues(rows);
   }
+  contactMap_ = null;
   fillMissingContactNames();
+  return rows.length;
 }
 
-/** Fills blank "Contact Name" cells in the log from the Contacts tab. */
+/** Fills blank "Contact Name" cells in the log from the contact lists. */
 function fillMissingContactNames() {
   const sheet = getLogSheet_();
   const last = sheet.getLastRow();
   if (last < 2) return;
-  const range = sheet.getRange(2, 1, last - 1, HEADERS.length);
+  const range = sheet.getRange(2, COL['Phone Number'], last - 1, 2); // Phone, Contact Name
   const values = range.getValues();
-  values.forEach((row, i) => {
-    if (!row[COL['Contact Name'] - 1] && row[COL['Phone Number'] - 1]) {
-      const name = lookupContact_(row[COL['Phone Number'] - 1]);
-      if (name) sheet.getRange(i + 2, COL['Contact Name']).setValue(name);
+  let changed = false;
+  values.forEach((row) => {
+    if (!row[1] && row[0]) {
+      const name = lookupContact_(row[0]);
+      if (name) { row[1] = name; changed = true; }
     }
   });
+  if (changed) sheet.getRange(2, COL['Contact Name'], last - 1, 1).setValues(values.map((r) => [r[1]]));
+}
+
+// ---------------------------------------------------------------- backfill --
+
+/**
+ * Run once from the Apps Script editor to load past calls (since
+ * CONFIG.BACKFILL_START). It works in batches of a few minutes and schedules
+ * itself to continue every 5 minutes until done, then removes that schedule.
+ * Progress is written to the execution log and the "Quo Webhook Log" tab.
+ */
+function startBackfill() {
+  apiKey_(); // fail early if the key is missing
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('BACKFILL_STAGE', 'contacts');
+  props.deleteProperty('BACKFILL_CONV_TOKEN');
+  props.deleteProperty('BACKFILL_CONV_NOFILTER');
+  props.deleteProperty('BACKFILL_ERRORS');
+  const old = SpreadsheetApp.getActive().getSheetByName(CONFIG.QUEUE_SHEET);
+  if (old) SpreadsheetApp.getActive().deleteSheet(old);
+
+  ScriptApp.getProjectTriggers()
+    .filter((t) => t.getHandlerFunction() === 'continueBackfill')
+    .forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('continueBackfill').timeBased().everyMinutes(5).create();
+
+  continueBackfill();
+}
+
+/** One batch of the backfill. Called by startBackfill and by the timer. */
+function continueBackfill() {
+  const started = Date.now();
+  const timeLeft = () => Date.now() - started < 4.5 * 60 * 1000;
+  const props = PropertiesService.getScriptProperties();
+  const stage = props.getProperty('BACKFILL_STAGE');
+  if (!stage) return stopBackfillTimer_();
+
+  // Only one batch at a time.
+  const runLock = LockService.getDocumentLock();
+  if (!runLock.tryLock(1000)) return;
+  try {
+    if (stage === 'contacts') {
+      try {
+        progress_('Contacts synced: ' + syncContactsFromQuo());
+      } catch (err) {
+        progress_('Contact sync skipped: ' + err.message);
+      }
+      props.setProperty('BACKFILL_STAGE', 'conversations');
+    }
+
+    if (props.getProperty('BACKFILL_STAGE') === 'conversations') {
+      if (!collectConversations_(props, timeLeft)) return; // continue next batch
+      props.setProperty('BACKFILL_STAGE', 'calls');
+    }
+
+    if (props.getProperty('BACKFILL_STAGE') === 'calls') {
+      if (!loadCalls_(timeLeft)) return; // continue next batch
+      props.setProperty('BACKFILL_STAGE', 'finish');
+    }
+
+    if (props.getProperty('BACKFILL_STAGE') === 'finish') {
+      sortNewestFirst();
+      fillMissingContactNames();
+      const q = SpreadsheetApp.getActive().getSheetByName(CONFIG.QUEUE_SHEET);
+      if (q) SpreadsheetApp.getActive().deleteSheet(q);
+      props.deleteProperty('BACKFILL_STAGE');
+      props.deleteProperty('BACKFILL_CONV_TOKEN');
+      props.deleteProperty('BACKFILL_ERRORS');
+      stopBackfillTimer_();
+      progress_('Backfill finished.');
+    }
+    props.deleteProperty('BACKFILL_ERRORS');
+  } catch (err) {
+    const errors = Number(props.getProperty('BACKFILL_ERRORS') || 0) + 1;
+    props.setProperty('BACKFILL_ERRORS', String(errors));
+    if (errors >= 3) {
+      stopBackfillTimer_();
+      progress_('Backfill stopped after 3 errors in a row. Last error: ' + ((err && err.stack) || err) +
+        '\nFix the problem, then run continueBackfill to pick up where it left off.');
+    } else {
+      progress_('Backfill error (will retry in 5 minutes): ' + ((err && err.stack) || err));
+    }
+  } finally {
+    runLock.releaseLock();
+  }
+}
+
+/** Lists every conversation on the line active since the start date. */
+function collectConversations_(props, timeLeft) {
+  const queue = getOrCreate_(CONFIG.QUEUE_SHEET);
+  queue.hideSheet();
+  let token = props.getProperty('BACKFILL_CONV_TOKEN') || '';
+  while (timeLeft()) {
+    const params = {
+      phoneNumbers: [CONFIG.INBOX_PHONE_NUMBER_ID],
+      updatedAfter: CONFIG.BACKFILL_START,
+      maxResults: 100,
+      pageToken: token,
+    };
+    // If Quo doesn't accept the date filter, list all conversations instead;
+    // calls before the start date are still skipped later.
+    if (props.getProperty('BACKFILL_CONV_NOFILTER')) delete params.updatedAfter;
+    let body;
+    try {
+      body = quoGet_('/conversations', params);
+    } catch (err) {
+      if (!params.updatedAfter || !/ 400 /.test(err.message)) throw err;
+      props.setProperty('BACKFILL_CONV_NOFILTER', '1');
+      progress_('Quo rejected the conversation date filter; listing all conversations instead.');
+      continue;
+    }
+    const rows = (body.data || [])
+      .map((c) => [JSON.stringify([].concat(c.participants || [])), ''])
+      .filter((r) => r[0] !== '[]');
+    if (rows.length) queue.getRange(queue.getLastRow() + 1, 1, rows.length, 2).setValues(rows);
+    token = body.nextPageToken || '';
+    if (!token) {
+      progress_('Conversations found: ' + queue.getLastRow());
+      return true;
+    }
+    props.setProperty('BACKFILL_CONV_TOKEN', token);
+  }
+  return false;
+}
+
+/** Loads the calls of each queued conversation and writes them to the log. */
+function loadCalls_(timeLeft) {
+  const queue = getOrCreate_(CONFIG.QUEUE_SHEET);
+  const last = queue.getLastRow();
+  if (last < 1) return true;
+  const items = queue.getRange(1, 1, last, 2).getValues();
+
+  const sheet = getLogSheet_();
+  const known = {};
+  if (sheet.getLastRow() >= 2) {
+    sheet.getRange(2, COL['Call ID'], sheet.getLastRow() - 1, 1).getValues()
+      .forEach(([id]) => { if (id) known[id] = true; });
+  }
+
+  let pending = [];
+  let doneRows = [];
+  const flush = () => {
+    if (!pending.length && !doneRows.length) return;
+    const lock = LockService.getScriptLock(); // don't collide with live webhooks
+    lock.waitLock(30000);
+    try {
+      if (pending.length) {
+        sheet.getRange(sheet.getLastRow() + 1, COL['Phone Number'], pending.length, 1).setNumberFormat('@');
+        const start = sheet.getLastRow() + 1;
+        sheet.getRange(start, 1, pending.length, HEADERS.length).setValues(pending);
+        sheet.getRange(start, COL['Date / Time (ET)'], pending.length, 1).setNumberFormat('yyyy-mm-dd h:mm am/pm');
+        sortNewestFirst();
+      }
+      doneRows.forEach((r) => queue.getRange(r, 2).setValue('done'));
+    } finally {
+      lock.releaseLock();
+    }
+    pending = [];
+    doneRows = [];
+  };
+
+  let remaining = 0;
+  for (let i = 0; i < items.length; i++) {
+    if (items[i][1] === 'done') continue;
+    if (!timeLeft()) { remaining++; continue; }
+
+    const participants = JSON.parse(items[i][0]);
+    let token = '';
+    do {
+      const body = quoGet_('/calls', {
+        phoneNumberId: CONFIG.INBOX_PHONE_NUMBER_ID,
+        participants: participants,
+        createdAfter: CONFIG.BACKFILL_START,
+        maxResults: 100,
+        pageToken: token,
+      });
+      (body.data || []).forEach((call) => {
+        if (!call.id || known[call.id]) return;
+        if (new Date(call.createdAt) < new Date(CONFIG.BACKFILL_START)) return;
+        if (!call.participants && participants.length) call.participants = participants;
+        const summary = call.answeredAt ? fetchSummary_(call.id) : '';
+        pending.push(buildRow_(call, summary));
+        known[call.id] = true;
+      });
+      token = body.nextPageToken || '';
+    } while (token);
+
+    doneRows.push(i + 1);
+    if (pending.length >= 200) flush();
+  }
+  flush();
+  progress_('Calls logged so far: ' + Math.max(0, sheet.getLastRow() - 1) +
+    (remaining ? ' (' + remaining + ' conversations left)' : ''));
+  return remaining === 0;
+}
+
+function fetchSummary_(callId) {
+  try {
+    const body = quoGet_('/call-summaries/' + encodeURIComponent(callId), {});
+    const s = body.data || {};
+    if (s.status && s.status !== 'completed') return '';
+    return formatSummary_(s);
+  } catch (err) {
+    return ''; // no summary for this call
+  }
+}
+
+function stopBackfillTimer_() {
+  ScriptApp.getProjectTriggers()
+    .filter((t) => t.getHandlerFunction() === 'continueBackfill')
+    .forEach((t) => ScriptApp.deleteTrigger(t));
+}
+
+function progress_(msg) {
+  Logger.log(msg);
+  logRaw_({ type: 'backfill', message: msg });
+}
+
+// ---------------------------------------------------------------- Quo API ---
+
+function apiKey_() {
+  const key = PropertiesService.getScriptProperties().getProperty('QUO_API_KEY');
+  if (!key) throw new Error('Save your Quo API key as the script property QUO_API_KEY first.');
+  return key;
+}
+
+/**
+ * GET a Quo API path. List parameters are sent as repeated keys
+ * (participants=a&participants=b); if Quo rejects that, the request is retried
+ * with the bracket form (participants[]=a). Retries on rate limits.
+ */
+function quoGet_(path, params) {
+  const styles = ['plain', 'brackets'];
+  let lastErr;
+  for (const style of styles) {
+    const url = CONFIG.QUO_API + path + query_(params, style);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const res = UrlFetchApp.fetch(url, {
+        headers: { Authorization: apiKey_() },
+        muteHttpExceptions: true,
+      });
+      const code = res.getResponseCode();
+      if (code === 200) {
+        Utilities.sleep(120); // stay under Quo's rate limit
+        return JSON.parse(res.getContentText());
+      }
+      if (code === 429 || code >= 500) {
+        Utilities.sleep(1000 * (attempt + 1));
+        continue;
+      }
+      lastErr = new Error('Quo API ' + code + ' for ' + path + ': ' + res.getContentText().slice(0, 300));
+      break;
+    }
+    const hasList = Object.keys(params).some((k) => Array.isArray(params[k]));
+    if (!hasList || !lastErr || !/ 400 /.test(lastErr.message)) break;
+  }
+  throw lastErr || new Error('Quo API kept failing for ' + path);
+}
+
+function query_(params, style) {
+  const parts = [];
+  Object.keys(params).forEach((k) => {
+    const v = params[k];
+    if (v === '' || v == null) return;
+    if (Array.isArray(v)) {
+      v.forEach((x) => parts.push(encodeURIComponent(style === 'brackets' ? k + '[]' : k) + '=' + encodeURIComponent(x)));
+    } else {
+      parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(v));
+    }
+  });
+  return parts.length ? '?' + parts.join('&') : '';
 }
 
 // ---------------------------------------------------------------- setup -----
 
 /**
- * Run once from the Apps Script editor. Creates the tabs and headers and
- * generates the secret token for the webhook URL.
+ * Run once from the Apps Script editor. Adds the headers and generates the
+ * secret token for the webhook URL. Doesn't touch any other tab or the
+ * workbook's time zone.
  */
 function setup() {
   const log = getLogSheet_();
   log.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
   log.setFrozenRows(1);
   log.setColumnWidth(COL['Call Summary'], 420);
-  log.getRange(1, COL['Call Summary'], log.getMaxRows(), 1).setWrap(true);
 
   const contacts = getOrCreate_(CONFIG.CONTACTS_SHEET);
   if (contacts.getLastRow() === 0) {
