@@ -52,6 +52,8 @@ const CONFIG = {
   // listed here are shown as heard. Add misheard versions here too.
   ANSWERER_NAMES: {
     bishoy: 'Bishoy Habib',
+    pishoy: 'Bishoy Habib', // common mis-transcriptions
+    bishoa: 'Bishoy Habib',
     tyra: 'Tyra Read',
     jessica: 'Jessica Moses',
   },
