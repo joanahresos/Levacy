@@ -754,7 +754,13 @@ function getLogSheet_() {
 
 function getOrCreate_(name) {
   const ss = SpreadsheetApp.getActive();
-  return ss.getSheetByName(name) || ss.insertSheet(name);
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    // Calls only ever go into the log tab; the helper tabs are kept hidden.
+    if (name !== CONFIG.LOG_SHEET) sheet.hideSheet();
+  }
+  return sheet;
 }
 
 function findRowByCallId_(sheet, callId) {

@@ -1,7 +1,7 @@
 # Real-time Quo call log → Google Sheet
 
 Every call on the **Levacy Legal** line, (813) 553-2699, is added to the
-**Jo- ALL CALLS TRACKER** tab of the Levacy Legal Lead Tracker 2026 sheet as soon as the call ends. When Quo
+**Jo- ALL CALLS TRACKER** tab of the Levacy Legal Lead Tracker 2026 sheet as soon as the call ends. The helper tabs it creates (Quo Contacts, Quo Webhook Log) are hidden; unhide them from the sheet-tab menu only if needed. When Quo
 finishes the AI summary, usually a minute or two later, it is added to the
 same row. **The newest call is always at the top** (row 2).
 
