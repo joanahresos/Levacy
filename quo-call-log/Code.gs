@@ -680,9 +680,10 @@ function formatPhone_(phone) {
 }
 
 function formatDuration_(s) {
+  // "2m 10s" rather than "2:10", which Sheets would turn into a time of day.
   const m = Math.floor(s / 60);
   const sec = s % 60;
-  return m + ':' + (sec < 10 ? '0' : '') + sec;
+  return m ? m + 'm ' + sec + 's' : sec + 's';
 }
 
 function logRaw_(event) {

@@ -14,7 +14,7 @@ Past calls since **June 1, 2026** can be loaded once with the backfill below.
 | Contact Name | Looked up in the **Quo Contacts** tab, then the **Lead Tracker** (Full Name / Phone) |
 | Direction | Inbound / Outbound |
 | Answered / Missed | Answered, Missed, Missed (voicemail), or No answer for outbound calls |
-| Duration | Talk time in minutes and seconds |
+| Duration | Talk time, e.g. 2m 10s |
 | Handled By | The team member who answered or placed the call |
 | Call Summary | Quo's AI summary and next steps |
 | Call ID | Quo's call ID, used to avoid duplicate rows |
