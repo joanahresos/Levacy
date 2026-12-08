@@ -1,7 +1,7 @@
 # Real-time Quo call log → Google Sheet
 
 Every call on the **Levacy Legal** line, (813) 553-2699, is added to the
-**Call Log** tab of your Google Sheet as soon as the call ends. When Quo
+**Jo- ALL CALLS TRACKER** tab of the Levacy Legal Lead Tracker 2026 sheet as soon as the call ends. When Quo
 finishes the AI summary, usually a minute or two later, it is added to the
 same row.
 
@@ -9,7 +9,7 @@ same row.
 |---|---|
 | Date / Time (ET) | When the call started, in Eastern Time |
 | Phone Number | The other person's number |
-| Contact Name | Looked up from the **Contacts** tab |
+| Contact Name | Looked up in the **Quo Contacts** tab, then the **Lead Tracker** (Full Name / Phone) |
 | Direction | Inbound / Outbound |
 | Answered / Missed | Answered, Missed, Missed (voicemail), or No answer for outbound calls |
 | Duration | Talk time in minutes and seconds |
@@ -28,7 +28,7 @@ the sheet (`Code.gs`). Nothing else needs to run.
    `Code.gs`, and click **Save**.
 3. Pick **setup** in the function dropdown at the top, click **Run**, and
    approve the permissions Google asks for.
-   This creates the **Call Log** and **Contacts** tabs and a secret token.
+   This adds the headers to **Jo- ALL CALLS TRACKER**, creates a **Quo Contacts** tab and a secret token. It does not change any other tab or the workbook time zone.
    Open **View → Logs** (or the execution log) and copy the token at the end
    of the URL it prints.
 
@@ -53,22 +53,22 @@ the sheet (`Code.gs`). Nothing else needs to run.
 > line, which requires the Business plan or higher.
 
 ## Contact names
-The script looks up each number in the **Contacts** tab (column A phone,
-column B name). To keep it in sync with Quo automatically (optional):
+The script looks up each number in the **Quo Contacts** tab (column A phone,
+column B name), then in the Lead Tracker. To keep it in sync with Quo automatically (optional):
 
 1. In Quo: **Settings → API** → create an API key.
 2. In Apps Script: **Project Settings → Script properties → Add**:
    `QUO_API_KEY` = your key.
-3. Run **syncContactsFromQuo** once. It refills the Contacts tab and fills in
+3. Run **syncContactsFromQuo** once. It refills the Quo Contacts tab and fills in
    any blank names in the log.
 4. **Triggers** (clock icon) → **Add trigger** → `syncContactsFromQuo`,
    time-driven, day timer.
 
-Without an API key you can also type names into the Contacts tab by hand,
+Without an API key you can also type names into the Quo Contacts tab by hand,
 then run **fillMissingContactNames**.
 
 ## Troubleshooting
-- **No rows appearing**: open the **Webhook Log** tab. If it is empty, Quo
+- **No rows appearing**: open the **Quo Webhook Log** tab. If it is empty, Quo
   isn't reaching the script: check the URL and token, and that the deployment
   has access set to *Anyone*. If it has entries but no rows, the event came
   from a different line or in a format the script didn't expect. The raw event

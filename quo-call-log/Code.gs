@@ -3,7 +3,8 @@
  *
  * Quo sends a webhook to this script the moment a call ends
  * (call.completed) and again when the AI call summary is ready
- * (call.summary.completed). Each call becomes one row in the "Call Log" tab;
+ * (call.summary.completed). Each call becomes one row in the
+ * "Jo- ALL CALLS TRACKER" tab;
  * the summary is filled into the same row when it arrives.
  *
  * Setup steps are in README.md next to this file.
@@ -18,9 +19,14 @@ const CONFIG = {
 
   TIME_ZONE: 'America/New_York',
 
-  LOG_SHEET: 'Call Log',
-  CONTACTS_SHEET: 'Contacts',
-  DEBUG_SHEET: 'Webhook Log', // raw events, kept for troubleshooting
+  LOG_SHEET: 'Jo- ALL CALLS TRACKER',
+  CONTACTS_SHEET: 'Quo Contacts',
+  DEBUG_SHEET: 'Quo Webhook Log', // raw events, kept for troubleshooting
+
+  // Second place to look up names: this tab's "Full Name" and "Phone" columns.
+  LEADS_SHEET: 'Lead Tracker',
+  LEADS_NAME_HEADER: 'Full Name',
+  LEADS_PHONE_HEADER: 'Phone',
   DEBUG_MAX_ROWS: 500,
 
   // Quo user IDs -> names, for the "Handled By" column.
@@ -130,7 +136,9 @@ function addCallRow_(call) {
   const when = new Date(call.createdAt || Date.now());
 
   const row = [];
-  row[COL['Date / Time (ET)'] - 1] = when;
+  // Written as Eastern wall-clock time; Sheets reads it as a date/time value
+  // without the workbook's own time zone setting being changed.
+  row[COL['Date / Time (ET)'] - 1] = Utilities.formatDate(when, CONFIG.TIME_ZONE, 'yyyy-MM-dd HH:mm:ss');
   row[COL['Phone Number'] - 1] = formatPhone_(otherParty);
   row[COL['Contact Name'] - 1] = lookupContact_(otherParty);
   row[COL['Direction'] - 1] = direction === 'outgoing' ? 'Outbound' : 'Inbound';
@@ -198,15 +206,37 @@ function takePendingSummary_(callId) {
 
 // ---------------------------------------------------------------- contacts --
 
-/** Looks the number up in the "Contacts" tab (column A phone, column B name). */
+/**
+ * Looks the number up in the "Quo Contacts" tab (column A phone, column B
+ * name), then in the Lead Tracker's Phone / Full Name columns.
+ */
 function lookupContact_(phone) {
   if (!phone) return '';
-  const sheet = SpreadsheetApp.getActive().getSheetByName(CONFIG.CONTACTS_SHEET);
-  if (!sheet || sheet.getLastRow() < 2) return '';
   const target = normalize_(phone);
-  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
-  for (const [num, name] of values) {
-    if (num && normalize_(num) === target) return name;
+  const ss = SpreadsheetApp.getActive();
+
+  const contacts = ss.getSheetByName(CONFIG.CONTACTS_SHEET);
+  if (contacts && contacts.getLastRow() >= 2) {
+    const values = contacts.getRange(2, 1, contacts.getLastRow() - 1, 2).getValues();
+    for (const [num, name] of values) {
+      if (num && name && normalize_(num) === target) return name;
+    }
+  }
+
+  const leads = ss.getSheetByName(CONFIG.LEADS_SHEET);
+  if (leads && leads.getLastRow() >= 2) {
+    const data = leads.getDataRange().getValues();
+    const header = data[0].map((h) => String(h).trim());
+    const nameCol = header.indexOf(CONFIG.LEADS_NAME_HEADER);
+    const phoneCol = header.indexOf(CONFIG.LEADS_PHONE_HEADER);
+    if (nameCol !== -1 && phoneCol !== -1) {
+      // Newest leads are lower down, so search from the bottom.
+      for (let i = data.length - 1; i >= 1; i--) {
+        const num = data[i][phoneCol];
+        const name = data[i][nameCol];
+        if (num && name && normalize_(num) === target) return name;
+      }
+    }
   }
   return '';
 }
@@ -277,14 +307,12 @@ function setup() {
   log.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
   log.setFrozenRows(1);
   log.setColumnWidth(COL['Call Summary'], 420);
-  log.getRange('H:H').setWrap(true);
+  log.getRange(1, COL['Call Summary'], log.getMaxRows(), 1).setWrap(true);
 
   const contacts = getOrCreate_(CONFIG.CONTACTS_SHEET);
   if (contacts.getLastRow() === 0) {
     contacts.getRange(1, 1, 1, 2).setValues([['Phone', 'Name']]).setFontWeight('bold');
   }
-
-  SpreadsheetApp.getActive().setSpreadsheetTimeZone(CONFIG.TIME_ZONE);
 
   const props = PropertiesService.getScriptProperties();
   let token = props.getProperty('WEBHOOK_TOKEN');
