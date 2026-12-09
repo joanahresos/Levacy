@@ -92,8 +92,11 @@ then run **fillMissingContactNames**.
 
 ## Troubleshooting
 - **No rows appearing**: open the **Quo Webhook Log** tab. If it is empty, Quo
-  isn't reaching the script: check the URL and token, and that the deployment
-  has access set to *Anyone*. If it has entries but no rows, the event came
+  isn't reaching the script: use the `https://script.google.com/macros/s/…/exec`
+  URL (not the `/a/macros/<domain>/…` one), and check the deployment has access
+  set to *Anyone* (not *Anyone within your domain*): Quo can't sign in to Google.
+  A `rejected` entry means the `?token=` on the URL is missing or wrong.
+  If it has entries but no rows, the event came
   from a different line or in a format the script didn't expect. The raw event
   is saved there for checking.
 - **Rows out of order** (e.g. after a manual edit): run **sortNewestFirst**.

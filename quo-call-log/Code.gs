@@ -84,6 +84,16 @@ function doPost(e) {
   // secret token instead (?token=...). Requests without it are ignored.
   const expected = PropertiesService.getScriptProperties().getProperty('WEBHOOK_TOKEN');
   if (!expected || !e || !e.parameter || e.parameter.token !== expected) {
+    // Note the rejected request (never the token itself), so a wrong or
+    // missing ?token= in Quo's webhook URL shows up in the log tab.
+    try {
+      logRaw_({
+        type: 'rejected',
+        reason: !expected ? 'setup not run (no WEBHOOK_TOKEN)'
+          : !(e && e.parameter && e.parameter.token) ? 'URL has no ?token='
+          : 'wrong ?token= in URL',
+      });
+    } catch (err) { /* logging must never break the reply */ }
     return reply_('ignored');
   }
 
