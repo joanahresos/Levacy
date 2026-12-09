@@ -10,6 +10,12 @@
  * Past calls: run startBackfill() once (needs a Quo API key). It loads every
  * call since BACKFILL_START in batches, then keeps the tab sorted newest first.
  *
+ * Every year gets its own file, with no code changes: the script lives in the
+ * file whose name has a year in it (e.g. "Levacy Legal Lead Tracker 2026"),
+ * and each call goes to the file with the call's year in that same name
+ * ("... 2027", "... 2028"). If that file doesn't exist yet when the year's
+ * first call comes in, the script creates it next to this one.
+ *
  * Setup steps are in README.md next to this file.
  */
 
@@ -158,7 +164,7 @@ function handleEvent_(event) {
 
   if (type === 'call.completed') {
     if (!isOurLine_(obj) || !obj.id) return;
-    const sheet = getLogSheet_();
+    const sheet = getLogSheet_(yearOf_(obj.createdAt));
     if (findRowByCallId_(sheet, obj.id)) return; // Quo retried; already logged
     const held = takeHeld_(obj.id);
     const row = buildRow_(obj, held.summary || '');
@@ -219,7 +225,7 @@ function buildRow_(call, summaryText) {
   // without the workbook's own time zone setting being changed.
   row[COL['Date / Time (ET)'] - 1] = Utilities.formatDate(when, CONFIG.TIME_ZONE, 'yyyy-MM-dd HH:mm:ss');
   row[COL['Phone Number'] - 1] = formatPhone_(otherParty);
-  row[COL['Contact Name'] - 1] = lookupContact_(otherParty);
+  row[COL['Contact Name'] - 1] = lookupContact_(otherParty, yearOf_(when));
   row[COL['Direction'] - 1] = direction === 'outgoing' ? 'Outbound' : 'Inbound';
   row[COL['Answered / Missed'] - 1] = outcome;
   row[COL['Duration'] - 1] = seconds == null ? '' : formatDuration_(seconds);
@@ -256,8 +262,8 @@ function insertAtTop_(sheet, rows) {
 }
 
 /** Sorts every call newest first (row 3 down; row 2 stays empty). */
-function sortNewestFirst() {
-  const sheet = getLogSheet_();
+function sortNewestFirst(sheet) {
+  if (!sheet || typeof sheet.getRange !== 'function') sheet = getLogSheet_();
   const last = sheet.getLastRow();
   if (last < FIRST_ROW + 1) return;
   sheet.getRange(FIRST_ROW, 1, last - FIRST_ROW + 1, HEADERS.length)
@@ -294,9 +300,10 @@ function formatSummary_(obj) {
  * lines) are dropped.
  */
 function setOrHold_(callId, field, value) {
-  const sheet = getLogSheet_();
-  const row = findRowByCallId_(sheet, callId);
-  if (row) {
+  const found = findCall_(callId);
+  if (found) {
+    const sheet = found.sheet;
+    const row = found.row;
     if (field === 'summary') {
       sheet.getRange(row, COL['Call Summary']).setValue(value);
     } else if (field === 'contact') {
@@ -513,25 +520,32 @@ function cleanOrg_(raw) {
 
 // ---------------------------------------------------------------- contacts --
 
-let contactMap_ = null; // phone digits -> name, built once per run
+let contactMap_ = null; // year -> (phone digits -> name), built once per run
 
 /**
  * Looks the number up in the "Quo Contacts" tab (column A phone, column B
  * name), then in the Lead Tracker's Phone / Full Name columns.
  */
-function lookupContact_(phone) {
+function lookupContact_(phone, year) {
   if (!phone) return '';
-  if (!contactMap_) contactMap_ = buildContactMap_();
-  return contactMap_[normalize_(phone)] || '';
+  year = year || yearOf_();
+  if (!contactMap_) contactMap_ = {};
+  if (!contactMap_[year]) contactMap_[year] = buildContactMap_(year);
+  return contactMap_[year][normalize_(phone)] || '';
 }
 
-function buildContactMap_() {
+function buildContactMap_(year) {
   const map = {};
-  const ss = SpreadsheetApp.getActive();
+  const ss = homeBook_();
 
-  // Lead Tracker first, top to bottom, so later entries win ...
-  const leads = ss.getSheetByName(CONFIG.LEADS_SHEET);
-  if (leads && leads.getLastRow() >= 2) {
+  // Lead Trackers first (this file's, then the call year's file if that is a
+  // different one), top to bottom, so later entries win ...
+  const books = [ss];
+  const yearBook = bookForYear_(year);
+  if (yearBook.getId() !== ss.getId()) books.push(yearBook);
+  books.forEach((book) => {
+    const leads = book.getSheetByName(CONFIG.LEADS_SHEET);
+    if (!leads || leads.getLastRow() < 2) return;
     const data = leads.getDataRange().getValues();
     const header = data[0].map((h) => String(h).trim());
     const nameCol = header.indexOf(CONFIG.LEADS_NAME_HEADER);
@@ -542,7 +556,7 @@ function buildContactMap_() {
         if (num && data[i][nameCol]) map[num] = data[i][nameCol];
       }
     }
-  }
+  });
 
   // ... then Quo contacts, which take priority.
   const contacts = ss.getSheetByName(CONFIG.CONTACTS_SHEET);
@@ -586,9 +600,10 @@ function syncContactsFromQuo() {
   return rows.length;
 }
 
-/** Fills blank "Contact Name" cells in the log from the contact lists. */
+/** Fills blank "Contact Name" cells in this year's log from the contact lists. */
 function fillMissingContactNames() {
   const sheet = getLogSheet_();
+  const year = yearOf_();
   const last = sheet.getLastRow();
   if (last < 2) return;
   const range = sheet.getRange(2, COL['Phone Number'], last - 1, 2); // Phone, Contact Name
@@ -596,7 +611,7 @@ function fillMissingContactNames() {
   let changed = false;
   values.forEach((row) => {
     if (!row[1] && row[0]) {
-      const name = lookupContact_(row[0]);
+      const name = lookupContact_(row[0], year);
       if (name) { row[1] = name; changed = true; }
     }
   });
@@ -618,8 +633,8 @@ function startBackfill() {
   props.deleteProperty('BACKFILL_CONV_TOKEN');
   props.deleteProperty('BACKFILL_CONV_NOFILTER');
   props.deleteProperty('BACKFILL_ERRORS');
-  const old = SpreadsheetApp.getActive().getSheetByName(CONFIG.QUEUE_SHEET);
-  if (old) SpreadsheetApp.getActive().deleteSheet(old);
+  const old = homeBook_().getSheetByName(CONFIG.QUEUE_SHEET);
+  if (old) homeBook_().deleteSheet(old);
 
   ScriptApp.getProjectTriggers()
     .filter((t) => t.getHandlerFunction() === 'continueBackfill')
@@ -663,8 +678,8 @@ function continueBackfill() {
     if (props.getProperty('BACKFILL_STAGE') === 'finish') {
       sortNewestFirst();
       fillMissingContactNames();
-      const q = SpreadsheetApp.getActive().getSheetByName(CONFIG.QUEUE_SHEET);
-      if (q) SpreadsheetApp.getActive().deleteSheet(q);
+      const q = homeBook_().getSheetByName(CONFIG.QUEUE_SHEET);
+      if (q) homeBook_().deleteSheet(q);
       props.deleteProperty('BACKFILL_STAGE');
       props.deleteProperty('BACKFILL_CONV_TOKEN');
       props.deleteProperty('BACKFILL_ERRORS');
@@ -732,12 +747,26 @@ function loadCalls_(timeLeft) {
   if (last < 1) return true;
   const items = queue.getRange(1, 1, last, 2).getValues();
 
-  const sheet = getLogSheet_();
-  // Calls already in the tab. Answered ones get "Handled By" corrected from
+  // Each year's calls tab, from the backfill start to now (one per file;
+  // years whose file is this one share it).
+  const sheets = {}; // year -> sheet
+  for (let y = yearOf_(CONFIG.BACKFILL_START); y <= yearOf_(); y++) sheets[y] = getLogSheet_(y);
+  const sheetFor = (y) => sheets[y] || (sheets[y] = getLogSheet_(y));
+  const uniqueSheets = () => {
+    const seen = {};
+    return Object.keys(sheets).map((y) => sheets[y]).filter((sh) => {
+      const k = sh.getParent().getId();
+      if (seen[k]) return false;
+      return (seen[k] = true);
+    });
+  };
+
+  // Calls already in the tabs. Answered ones get "Handled By" corrected from
   // the transcript, and a summary if the cell is blank.
   const known = {}; // id -> { needsSummary, needsContact } until visited, then true
-  if (sheet.getLastRow() >= 2) {
-    sheet.getRange(2, 1, sheet.getLastRow() - 1, HEADERS.length).getValues().forEach((row) => {
+  uniqueSheets().forEach((sh) => {
+    if (sh.getLastRow() < 2) return;
+    sh.getRange(2, 1, sh.getLastRow() - 1, HEADERS.length).getValues().forEach((row) => {
       const id = row[COL['Call ID'] - 1];
       if (id) {
         known[id] = {
@@ -746,24 +775,28 @@ function loadCalls_(timeLeft) {
         };
       }
     });
-  }
+  });
 
-  let pending = [];
+  let pending = {}; // year -> rows
+  let count = 0;
   let doneRows = [];
-  let updates = []; // [callId, summary, answerer, contact] ('' = leave) for rows already in the tab
+  let updates = []; // [year, callId, summary, answerer, contact] ('' = leave) for rows already in a tab
   const flush = () => {
-    if (!pending.length && !doneRows.length && !updates.length) return;
+    if (!count && !doneRows.length && !updates.length) return;
     const lock = LockService.getScriptLock(); // don't collide with live webhooks
     lock.waitLock(30000);
     try {
-      if (pending.length) {
+      Object.keys(pending).forEach((y) => {
+        const rows = pending[y];
+        const sheet = sheetFor(Number(y));
         const start = Math.max(sheet.getLastRow() + 1, FIRST_ROW);
-        sheet.getRange(start, COL['Phone Number'], pending.length, 1).setNumberFormat('@');
-        sheet.getRange(start, 1, pending.length, HEADERS.length).setValues(pending);
-        sheet.getRange(start, COL['Date / Time (ET)'], pending.length, 1).setNumberFormat('yyyy-mm-dd h:mm am/pm');
-        sortNewestFirst();
-      }
-      updates.forEach(([id, text, name, contact]) => {
+        sheet.getRange(start, COL['Phone Number'], rows.length, 1).setNumberFormat('@');
+        sheet.getRange(start, 1, rows.length, HEADERS.length).setValues(rows);
+        sheet.getRange(start, COL['Date / Time (ET)'], rows.length, 1).setNumberFormat('yyyy-mm-dd h:mm am/pm');
+        sortNewestFirst(sheet);
+      });
+      updates.forEach(([y, id, text, name, contact]) => {
+        const sheet = sheetFor(y);
         const row = findRowByCallId_(sheet, id); // looked up now: live calls shift rows
         if (!row) return;
         if (text) sheet.getRange(row, COL['Call Summary']).setValue(text);
@@ -776,7 +809,8 @@ function loadCalls_(timeLeft) {
     } finally {
       lock.releaseLock();
     }
-    pending = [];
+    pending = {};
+    count = 0;
     doneRows = [];
     updates = [];
   };
@@ -807,7 +841,7 @@ function loadCalls_(timeLeft) {
             const text = known[call.id].needsSummary ? fetchSummary_(call.id) : '';
             const t = fetchTranscript_(call.id);
             const contact = known[call.id].needsContact ? t.contact : '';
-            if (text || t.answerer || contact) updates.push([call.id, text, t.answerer, contact]);
+            if (text || t.answerer || contact) updates.push([yearOf_(call.createdAt), call.id, text, t.answerer, contact]);
           }
           known[call.id] = true;
           return;
@@ -821,7 +855,9 @@ function loadCalls_(timeLeft) {
           if (t.answerer) row[COL['Handled By'] - 1] = t.answerer;
           if (t.contact && !row[COL['Contact Name'] - 1]) row[COL['Contact Name'] - 1] = t.contact;
         }
-        pending.push(row);
+        const y = yearOf_(call.createdAt);
+        (pending[y] = pending[y] || []).push(row);
+        count++;
         known[call.id] = true;
       });
       token = body.nextPageToken || '';
@@ -829,10 +865,11 @@ function loadCalls_(timeLeft) {
     }
 
     doneRows.push(i + 1);
-    if (pending.length + updates.length >= 200) flush();
+    if (count + updates.length >= 200) flush();
   }
   flush();
-  progress_('Calls logged so far: ' + Math.max(0, sheet.getLastRow() - FIRST_ROW + 1) +
+  const total = uniqueSheets().reduce((n, sh) => n + Math.max(0, sh.getLastRow() - FIRST_ROW + 1), 0);
+  progress_('Calls logged so far: ' + total +
     (remaining ? ' (' + remaining + ' conversations left)' : ''));
   return remaining === 0;
 }
@@ -900,7 +937,6 @@ function syncRecentCalls() {
       }).data || [];
     }
 
-    const sheet = getLogSheet_();
     const fresh = [];
     let filled = 0;
     convs.forEach((c) => {
@@ -916,6 +952,8 @@ function syncRecentCalls() {
         if (!call.id || call.status === 'ringing' || call.status === 'in-progress') return;
         if (fresh.some((f) => f.id === call.id)) return; // group call seen via another number
         if (!call.participants) call.participants = [person];
+        const year = yearOf_(call.createdAt);
+        const sheet = getLogSheet_(year); // the file for the call's year
         const row = findRowByCallId_(sheet, call.id);
         const talked = call.answeredAt || String(call.direction).toLowerCase() === 'outgoing';
         if (!row) {
@@ -925,7 +963,7 @@ function syncRecentCalls() {
             if (t.answerer) r[COL['Handled By'] - 1] = t.answerer;
             if (t.contact && !r[COL['Contact Name'] - 1]) r[COL['Contact Name'] - 1] = t.contact;
           }
-          fresh.push({ id: call.id, when: new Date(call.createdAt), row: r });
+          fresh.push({ id: call.id, when: new Date(call.createdAt), year: year, row: r });
           return;
         }
         // Already logged: fill what wasn't ready yet.
@@ -951,8 +989,12 @@ function syncRecentCalls() {
 
     if (fresh.length) {
       fresh.sort((a, b) => b.when - a.when); // newest first
-      insertAtTop_(sheet, fresh.map((f) => f.row));
-      sortNewestFirst(); // in case an older call arrived after a newer one
+      const years = fresh.map((f) => f.year).filter((y, i, a) => a.indexOf(y) === i);
+      years.forEach((y) => {
+        const sheet = getLogSheet_(y);
+        insertAtTop_(sheet, fresh.filter((f) => f.year === y).map((f) => f.row));
+        sortNewestFirst(sheet); // in case an older call arrived after a newer one
+      });
     }
     if (fresh.length || filled) {
       logRaw_({ type: 'auto-sync', message: 'Added ' + fresh.length + ' call(s), filled ' + filled + ' cell(s).' });
@@ -1043,21 +1085,165 @@ function setup() {
   }
   Logger.log('Setup done. After deploying as a web app, your Quo webhook URL is ' +
     'the web app URL (ending in /exec) followed by /' + token);
+  checkYearFiles();
+}
+
+// ---------------------------------------------------------------- years -----
+
+/** The year of a moment (default: now), in Eastern time. */
+function yearOf_(date) {
+  return Number(Utilities.formatDate(date ? new Date(date) : new Date(), CONFIG.TIME_ZONE, 'yyyy'));
+}
+
+/** The file this script is attached to. Its helper tabs stay here. */
+function homeBook_() {
+  return SpreadsheetApp.getActive();
+}
+
+const YEAR_IN_NAME_ = /(^|\D)(20\d\d)(?!\d)/;
+
+/** The year in this file's name ("Levacy Legal Lead Tracker 2026" -> 2026), or 0. */
+let homeYear_cache_ = null;
+function homeYear_() {
+  if (homeYear_cache_ === null) {
+    const m = homeBook_().getName().match(YEAR_IN_NAME_);
+    homeYear_cache_ = m ? Number(m[2]) : 0;
+  }
+  return homeYear_cache_;
+}
+
+/** This file's name with another year in it ("... 2026" -> "... 2027"). */
+function nameForYear_(year) {
+  return homeBook_().getName().replace(YEAR_IN_NAME_, (all, before) => before + year);
+}
+
+let books_ = {}; // year -> spreadsheet, for this run
+
+/**
+ * The file a year's calls go into: this file for its own year (or for every
+ * year, if its name has no year); otherwise the file with the same name but
+ * that year. A later year's file is created next to this one if it doesn't
+ * exist yet. An earlier year with no file of its own stays in this file.
+ */
+function bookForYear_(year) {
+  const home = homeBook_();
+  const homeYear = homeYear_();
+  if (!homeYear || year === homeYear) return home;
+  if (books_[year]) return books_[year];
+
+  const props = PropertiesService.getScriptProperties();
+  const key = 'book_' + year;
+  let book = openBook_(props.getProperty(key));
+  if (!book) book = findBook_(nameForYear_(year));
+  if (!book && year > homeYear) book = createBook_(year, key);
+  if (!book) return home;
+  props.setProperty(key, book.getId());
+  books_[year] = book;
+  return book;
+}
+
+/** Opens a saved file ID, unless it was deleted or can't be opened. */
+function openBook_(id) {
+  if (!id) return null;
+  try {
+    if (DriveApp.getFileById(id).isTrashed()) return null;
+    return SpreadsheetApp.openById(id);
+  } catch (err) {
+    return null;
+  }
+}
+
+/** A Google Sheet in Drive with exactly this name (one with a calls tab first). */
+function findBook_(name) {
+  const files = DriveApp.getFilesByName(name);
+  let pick = null;
+  while (files.hasNext()) {
+    const f = files.next();
+    if (f.isTrashed() || f.getMimeType() !== MimeType.GOOGLE_SHEETS) continue;
+    let ss;
+    try { ss = SpreadsheetApp.openById(f.getId()); } catch (err) { continue; }
+    if (ss.getSheetByName(CONFIG.LOG_SHEET)) return ss;
+    if (!pick) pick = ss;
+  }
+  return pick;
+}
+
+/** Makes a new year's file in the same folder as this one. */
+function createBook_(year, key) {
+  const lock = LockService.getDocumentLock(); // two runs must not both create it
+  lock.waitLock(30000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const already = openBook_(props.getProperty(key)) || findBook_(nameForYear_(year));
+    if (already) return already;
+    const name = nameForYear_(year);
+    const book = SpreadsheetApp.create(name);
+    book.getSheets()[0].setName(CONFIG.LOG_SHEET);
+    try {
+      const parents = DriveApp.getFileById(homeBook_().getId()).getParents();
+      if (parents.hasNext()) DriveApp.getFileById(book.getId()).moveTo(parents.next());
+    } catch (err) { /* stays in My Drive */ }
+    props.setProperty(key, book.getId());
+    logRaw_({ type: 'new-year-file', message: 'Created "' + name + '" for ' + year + ' calls: ' + book.getUrl() });
+    return book;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Run from the editor to see which file each year's calls go to. It only
+ * looks; it never creates a file. (Running it once also gives the script the
+ * Google Drive permission it needs to find next year's file.)
+ */
+function checkYearFiles() {
+  const homeYear = homeYear_();
+  if (!homeYear) {
+    Logger.log('This file\'s name has no year in it, so every call goes into this file.');
+    return;
+  }
+  const now = yearOf_();
+  for (let y = homeYear; y <= Math.max(now, homeYear) + 1; y++) {
+    const name = nameForYear_(y);
+    if (y === homeYear) { Logger.log(y + ' calls -> this file ("' + name + '")'); continue; }
+    const book = openBook_(PropertiesService.getScriptProperties().getProperty('book_' + y)) || findBook_(name);
+    Logger.log(y + ' calls -> ' + (book
+      ? '"' + book.getName() + '" ' + book.getUrl()
+      : '"' + name + '" (not made yet: create it with exactly this name, or the script makes it on the first ' + y + ' call)'));
+  }
 }
 
 // ---------------------------------------------------------------- helpers ---
 
-function getLogSheet_() {
-  const sheet = getOrCreate_(CONFIG.LOG_SHEET);
+/** The calls tab for a year (default: this year), in that year's file. */
+function getLogSheet_(year) {
+  const sheet = getOrCreate_(CONFIG.LOG_SHEET, bookForYear_(year || yearOf_()));
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
     sheet.setFrozenRows(1);
+    sheet.setColumnWidth(COL['Call Summary'], 420);
   }
   return sheet;
 }
 
-function getOrCreate_(name) {
-  const ss = SpreadsheetApp.getActive();
+/** Finds a call's row in this year's or last year's calls tab. */
+function findCall_(callId) {
+  const now = yearOf_();
+  const seen = {};
+  for (const y of [now, now - 1]) {
+    const sheet = getLogSheet_(y);
+    const key = sheet.getParent().getId();
+    if (seen[key]) continue;
+    seen[key] = true;
+    const row = findRowByCallId_(sheet, callId);
+    if (row) return { sheet: sheet, row: row };
+  }
+  return null;
+}
+
+/** Tabs are made in this file unless another file is given. */
+function getOrCreate_(name, book) {
+  const ss = book || homeBook_();
   let sheet = ss.getSheetByName(name);
   if (!sheet) {
     sheet = ss.insertSheet(name);

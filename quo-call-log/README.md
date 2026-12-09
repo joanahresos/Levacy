@@ -64,6 +64,23 @@ isn't in the tab yet, and fills in summaries, Handled By and contact names
 that weren't ready the first time. It never adds a call twice, so it is safe
 to keep on alongside the webhook. **stopAutoSync** turns it off.
 
+## New year, new file (nothing to change)
+
+The script stays in the 2026 file ("Levacy Legal Lead Tracker 2026") and keeps
+running from there every year. Each call goes to the file whose name is the
+same with the call's year: 2027 calls into "Levacy Legal Lead Tracker 2027",
+2028 calls into "… 2028", and so on, each in its own "Jo- ALL CALLS TRACKER"
+tab, newest on row 3.
+
+- Make next year's file any time before January 1 with **exactly** that name
+  (with a "Lead Tracker" tab, so names can be looked up there too).
+- If it doesn't exist yet when the year's first call comes in, the script
+  creates it in the same folder; add your other tabs to it later.
+- Late summaries for a December 31 call still land in the old year's file.
+- Keep the 2026 file and its auto-sync running: it is the engine for every
+  year. Don't delete or rename it.
+- Run `checkYearFiles` to see which file each year's calls go to.
+
 ## Load past calls (since June 1, 2026)
 1. In Quo: **Settings → API** → **Generate API key**. Copy it.
 2. In Apps Script: **Project Settings** (gear icon) → **Script properties** →
