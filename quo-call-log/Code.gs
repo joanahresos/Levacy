@@ -135,6 +135,7 @@ function handleEvent_(event) {
     const held = takeHeld_(obj.id);
     const row = buildRow_(obj, held.summary || '');
     if (held.answerer && obj.answeredAt) row[COL['Handled By'] - 1] = held.answerer;
+    if (held.contact && !row[COL['Contact Name'] - 1]) row[COL['Contact Name'] - 1] = held.contact;
     insertAtTop_(sheet, [row]);
   } else if (type === 'call.summary.completed') {
     addSummary_(obj);
@@ -142,6 +143,8 @@ function handleEvent_(event) {
     const callId = obj.callId || obj.id;
     const name = answererFromDialogue_(obj.dialogue || []);
     if (callId && name) setOrHold_(callId, 'answerer', name);
+    const contact = contactFromDialogue_(obj.dialogue || []);
+    if (callId && contact) setOrHold_(callId, 'contact', contact);
   }
 }
 
@@ -258,6 +261,9 @@ function setOrHold_(callId, field, value) {
   if (row) {
     if (field === 'summary') {
       sheet.getRange(row, COL['Call Summary']).setValue(value);
+    } else if (field === 'contact') {
+      const cell = sheet.getRange(row, COL['Contact Name']);
+      if (!cell.getValue()) cell.setValue(value); // saved contacts win
     } else if (sheet.getRange(row, COL['Answered / Missed']).getValue() === 'Answered' ||
                sheet.getRange(row, COL['Direction']).getValue() === 'Outbound') {
       sheet.getRange(row, COL['Handled By']).setValue(value);
@@ -331,14 +337,90 @@ function answererFromDialogue_(dialogue) {
   return '';
 }
 
-/** Backfill: who answered a past call, from its transcript ('' if unknown). */
-function fetchAnswerer_(callId) {
+/**
+ * Backfill: who answered a past call and who the other side was, from its
+ * transcript. Both are '' when unknown or when there is no transcript.
+ */
+function fetchTranscript_(callId) {
   try {
     const body = quoGet_('/call-transcripts/' + encodeURIComponent(callId), {});
-    return answererFromDialogue_((body.data && body.data.dialogue) || []);
+    const dialogue = (body.data && body.data.dialogue) || [];
+    return { answerer: answererFromDialogue_(dialogue), contact: contactFromDialogue_(dialogue) };
   } catch (err) {
-    return ''; // no transcript for this call
+    return { answerer: '', contact: '' }; // no transcript for this call
   }
+}
+
+// ---------------------------------------------------------- contact name ----
+
+/**
+ * Finds who was on the other end from the start of the transcript:
+ *  - they say it:  "Thank you for calling the City of Perry", "this is Linda
+ *    with The Property Group", "my name is Hubert Skowronek", "Linda speaking"
+ *  - we say it:    "Hi, is this Jessica?", "may I speak with Joe",
+ *    "am I speaking with Garrett"
+ * Returns '' when nothing is said. Used only when the number isn't a saved
+ * contact (Quo Contacts / Lead Tracker names always win).
+ */
+function contactFromDialogue_(dialogue) {
+  if (!dialogue || !dialogue.length) return '';
+  const ours = normalize_(CONFIG.INBOX_PHONE_NUMBER);
+  const isOurs = (d) => !!(d.userId || normalize_(d.identifier) === ours);
+  if (!dialogue.some((d) => d && (d.userId || d.identifier))) return ''; // sides unknown: don't guess
+  const first = dialogue.filter(Boolean).slice(0, 15);
+  const theirs = first.filter((d) => !isOurs(d)).map((d) => d.content || '');
+  const mine = first.filter(isOurs).map((d) => d.content || '');
+
+  // Each line is checked on its own, so a name never runs into the next line.
+  const NAME = "([A-Z][a-zA-Z'-]+(?:\\s+[A-Z][a-zA-Z'-]+)?)";
+  const ORG = "((?:the\\s+)?[A-Z][\\w'&-]*(?:\\s+(?:of|and|&|the|for|at|[A-Z][\\w'&-]*)){0,7})";
+  const BUSINESS = new RegExp("(?:(?:[Tt]hank you |[Tt]hanks |[Yy]ou )?for calling|[Yy]ou(?:'ve| have) reached)\\s+" + ORG);
+  const SELF = new RegExp("\\b(?:[Tt]his is|[Mm]y name is|[Ii]t's|I'm|I am)\\s+" + NAME +
+    "(?:,?\\s+(?:with|from|at|of)\\s+" + ORG + ")?");
+  const SPEAKING = new RegExp(NAME + "\\s+speaking\\b");
+  const ASKED = new RegExp("\\b(?:[Ii]s this|speak (?:with|to)|speaking (?:with|to)|looking for|calling for)\\s+" + NAME);
+  const find = (lines, re) => {
+    for (const line of lines) { const m = re.exec(line); if (m) return m; }
+    return null;
+  };
+
+  // A business answering: "Thank you for calling the City of Perry."
+  const biz = find(theirs, BUSINESS);
+  const org = biz ? cleanOrg_(biz[1]) : '';
+  if (org) return org;
+
+  // A person introducing themselves, maybe with their company:
+  // "This is Linda with The Property Group", "Linda speaking".
+  let person = '';
+  let company = '';
+  for (const line of theirs) {
+    const m = SELF.exec(line) || SPEAKING.exec(line);
+    const p = m && personName_(m[1]);
+    if (p) { person = p; company = m[2] ? cleanOrg_(m[2]) : ''; break; }
+  }
+  // Or us asking for them by name: "Hi, is this Jessica?"
+  if (!person) {
+    const ask = find(mine, ASKED);
+    person = (ask && personName_(ask[1])) || '';
+  }
+  if (person && company) return person + ' — ' + company;
+  return person;
+}
+
+/** Keeps a person's name unless it's a filler word ("This is Calling ..."). */
+function personName_(raw) {
+  const words = String(raw || '').split(/\s+/).filter((w) => NOT_NAMES_.indexOf(w.toLowerCase()) === -1);
+  if (!words.length || words[0] !== String(raw).split(/\s+/)[0]) return '';
+  return words.join(' ');
+}
+
+/** Tidies a business name and drops it if it's our own firm. */
+function cleanOrg_(raw) {
+  let org = String(raw || '').replace(/^the\s+/i, '').replace(/[\s.,]+$/, '').trim();
+  org = org.replace(/\s+(?:of|and|&|the|for|at)$/i, '');
+  if (!org || /levacy|legacy|odyssey/i.test(org)) return '';
+  if (NOT_NAMES_.indexOf(org.toLowerCase()) !== -1) return '';
+  return org;
 }
 
 // ---------------------------------------------------------------- contacts --
@@ -565,17 +647,22 @@ function loadCalls_(timeLeft) {
   const sheet = getLogSheet_();
   // Calls already in the tab. Answered ones get "Handled By" corrected from
   // the transcript, and a summary if the cell is blank.
-  const known = {}; // id -> { needsSummary } until visited, then true
+  const known = {}; // id -> { needsSummary, needsContact } until visited, then true
   if (sheet.getLastRow() >= 2) {
     sheet.getRange(2, 1, sheet.getLastRow() - 1, HEADERS.length).getValues().forEach((row) => {
       const id = row[COL['Call ID'] - 1];
-      if (id) known[id] = { needsSummary: !row[COL['Call Summary'] - 1] };
+      if (id) {
+        known[id] = {
+          needsSummary: !row[COL['Call Summary'] - 1],
+          needsContact: !row[COL['Contact Name'] - 1],
+        };
+      }
     });
   }
 
   let pending = [];
   let doneRows = [];
-  let updates = []; // [callId, summary or '', answerer or ''] for rows already in the tab
+  let updates = []; // [callId, summary, answerer, contact] ('' = leave) for rows already in the tab
   const flush = () => {
     if (!pending.length && !doneRows.length && !updates.length) return;
     const lock = LockService.getScriptLock(); // don't collide with live webhooks
@@ -588,11 +675,14 @@ function loadCalls_(timeLeft) {
         sheet.getRange(start, COL['Date / Time (ET)'], pending.length, 1).setNumberFormat('yyyy-mm-dd h:mm am/pm');
         sortNewestFirst();
       }
-      updates.forEach(([id, text, name]) => {
+      updates.forEach(([id, text, name, contact]) => {
         const row = findRowByCallId_(sheet, id); // looked up now: live calls shift rows
         if (!row) return;
         if (text) sheet.getRange(row, COL['Call Summary']).setValue(text);
         if (name) sheet.getRange(row, COL['Handled By']).setValue(name);
+        if (contact && !sheet.getRange(row, COL['Contact Name']).getValue()) {
+          sheet.getRange(row, COL['Contact Name']).setValue(contact);
+        }
       });
       doneRows.forEach((r) => queue.getRange(r, 2).setValue('done'));
     } finally {
@@ -624,8 +714,9 @@ function loadCalls_(timeLeft) {
         if (known[call.id]) { // already in the tab, not yet checked
           if (call.answeredAt) {
             const text = known[call.id].needsSummary ? fetchSummary_(call.id) : '';
-            const name = fetchAnswerer_(call.id);
-            if (text || name) updates.push([call.id, text, name]);
+            const t = fetchTranscript_(call.id);
+            const contact = known[call.id].needsContact ? t.contact : '';
+            if (text || t.answerer || contact) updates.push([call.id, text, t.answerer, contact]);
           }
           known[call.id] = true;
           return;
@@ -634,8 +725,11 @@ function loadCalls_(timeLeft) {
         if (!call.participants && participants.length) call.participants = participants;
         const summary = call.answeredAt ? fetchSummary_(call.id) : '';
         const row = buildRow_(call, summary);
-        const name = call.answeredAt ? fetchAnswerer_(call.id) : '';
-        if (name) row[COL['Handled By'] - 1] = name;
+        if (call.answeredAt) {
+          const t = fetchTranscript_(call.id);
+          if (t.answerer) row[COL['Handled By'] - 1] = t.answerer;
+          if (t.contact && !row[COL['Contact Name'] - 1]) row[COL['Contact Name'] - 1] = t.contact;
+        }
         pending.push(row);
         known[call.id] = true;
       });

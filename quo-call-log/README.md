@@ -11,7 +11,7 @@ Past calls since **June 1, 2026** can be loaded once with the backfill below.
 |---|---|
 | Date / Time (ET) | When the call started, in Eastern Time |
 | Phone Number | The other person's number |
-| Contact Name | Looked up in the **Quo Contacts** tab, then the **Lead Tracker** (Full Name / Phone) |
+| Contact Name | Looked up in the **Quo Contacts** tab, then the **Lead Tracker** (Full Name / Phone); if the number isn't saved, taken from the transcript |
 | Direction | Inbound / Outbound |
 | Answered / Missed | Answered, Missed, Missed (voicemail), or No answer for outbound calls |
 | Duration | Talk time, e.g. 2m 10s |
@@ -83,6 +83,11 @@ to `ANSWERER_NAMES` near the top of `Code.gs`, e.g. `taylor: 'Tyra Read',`.
 ## Contact names
 The script looks up each number in the **Quo Contacts** tab (column A phone,
 column B name), then in the Lead Tracker's Full Name / Phone columns.
+If the number isn't saved anywhere, the name comes from the call transcript
+once Quo finishes it (about a minute after the call): what the other side says
+("Thank you for calling the City of Perry", "this is Linda with The Property
+Group", "Joe speaking") or who we ask for ("Hi, is this Jessica?"). A saved
+contact name is never replaced by a transcript name.
 The backfill fills Quo Contacts once. To keep it in sync with Quo daily
 (optional): **Triggers** (clock icon) → **Add trigger** →
 `syncContactsFromQuo`, time-driven, day timer.
