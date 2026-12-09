@@ -787,11 +787,14 @@ function loadCalls_(timeLeft) {
     if (!timeLeft()) { remaining++; continue; }
 
     const participants = JSON.parse(items[i][0]);
+    // Quo takes one participant per request; a group conversation is read
+    // once per number (calls seen twice are skipped by their ID).
+    for (const person of participants) {
     let token = '';
     do {
       const body = quoGet_('/calls', {
         phoneNumberId: CONFIG.INBOX_PHONE_NUMBER_ID,
-        participants: participants,
+        participants: [person],
         createdAfter: CONFIG.BACKFILL_START,
         maxResults: 100,
         pageToken: token,
@@ -810,7 +813,7 @@ function loadCalls_(timeLeft) {
           return;
         }
         if (new Date(call.createdAt) < new Date(CONFIG.BACKFILL_START)) return;
-        if (!call.participants && participants.length) call.participants = participants;
+        if (!call.participants) call.participants = [person];
         const summary = call.answeredAt ? fetchSummary_(call.id) : '';
         const row = buildRow_(call, summary);
         if (call.answeredAt) {
@@ -823,6 +826,7 @@ function loadCalls_(timeLeft) {
       });
       token = body.nextPageToken || '';
     } while (token);
+    }
 
     doneRows.push(i + 1);
     if (pending.length + updates.length >= 200) flush();
@@ -900,17 +904,18 @@ function syncRecentCalls() {
     const fresh = [];
     let filled = 0;
     convs.forEach((c) => {
-      const participants = [].concat(c.participants || []);
-      if (!participants.length) return;
+      // Quo takes one participant per request.
+      [].concat(c.participants || []).forEach((person) => {
       const calls = quoGet_('/calls', {
         phoneNumberId: CONFIG.INBOX_PHONE_NUMBER_ID,
-        participants: participants,
+        participants: [person],
         createdAfter: since,
         maxResults: 50,
       }).data || [];
       calls.forEach((call) => {
         if (!call.id || call.status === 'ringing' || call.status === 'in-progress') return;
-        if (!call.participants) call.participants = participants;
+        if (fresh.some((f) => f.id === call.id)) return; // group call seen via another number
+        if (!call.participants) call.participants = [person];
         const row = findRowByCallId_(sheet, call.id);
         const talked = call.answeredAt || String(call.direction).toLowerCase() === 'outgoing';
         if (!row) {
@@ -920,7 +925,7 @@ function syncRecentCalls() {
             if (t.answerer) r[COL['Handled By'] - 1] = t.answerer;
             if (t.contact && !r[COL['Contact Name'] - 1]) r[COL['Contact Name'] - 1] = t.contact;
           }
-          fresh.push({ when: new Date(call.createdAt), row: r });
+          fresh.push({ id: call.id, when: new Date(call.createdAt), row: r });
           return;
         }
         // Already logged: fill what wasn't ready yet.
@@ -940,6 +945,7 @@ function syncRecentCalls() {
           if (needsHandler && t.answerer) { handledCell.setValue(t.answerer); filled++; }
           if (needsContact && t.contact) { contactCell.setValue(t.contact); filled++; }
         }
+      });
       });
     });
 
