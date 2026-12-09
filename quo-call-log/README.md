@@ -3,7 +3,7 @@
 Every call on the **Levacy Legal** line, (813) 553-2699, is added to the
 **Jo- ALL CALLS TRACKER** tab of the Levacy Legal Lead Tracker 2026 sheet as soon as the call ends. The helper tabs it creates (Quo Contacts, Quo Webhook Log) are hidden; unhide them from the sheet-tab menu only if needed. When Quo
 finishes the AI summary, usually a minute or two later, it is added to the
-same row. **The newest call is always at the top** (row 2).
+same row. Row 2 is left empty as a spacer; **the newest call is always on row 3** and older calls move down.
 
 Past calls since **June 1, 2026** can be loaded once with the backfill below.
 
@@ -55,6 +55,14 @@ the sheet (`Code.gs`). Nothing else needs to run.
 
 > Call summaries need Quo's call summaries/transcription turned on for the
 > line, which requires the Business plan or higher.
+
+## Backup: check Quo every 5 minutes
+If the webhook isn't delivering (or as a safety net), the script can ask Quo
+itself. With `QUO_API_KEY` saved (step 1–2 below), select **startAutoSync**
+→ **Run** once. Every 5 minutes it adds any call from the last 3 hours that
+isn't in the tab yet, and fills in summaries, Handled By and contact names
+that weren't ready the first time. It never adds a call twice, so it is safe
+to keep on alongside the webhook. **stopAutoSync** turns it off.
 
 ## Load past calls (since June 1, 2026)
 1. In Quo: **Settings → API** → **Generate API key**. Copy it.

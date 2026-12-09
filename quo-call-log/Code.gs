@@ -96,6 +96,8 @@ const HEADERS = [
   'Call Summary',
   'Call ID',
 ];
+// Row 2 is kept empty as a spacer; calls start on row 3, newest first.
+const FIRST_ROW = 3;
 const COL = {}; // header name -> 1-based column number
 HEADERS.forEach((h, i) => (COL[h] = i + 1));
 
@@ -236,24 +238,29 @@ function durationSeconds_(call) {
   return null;
 }
 
-/** Puts rows directly under the header so the newest call is on top. */
+/**
+ * Puts rows at the top of the list (row 3, under the empty spacer row 2), so
+ * the newest call is first and older calls move down.
+ */
 function insertAtTop_(sheet, rows) {
   if (!rows.length) return;
-  if (sheet.getLastRow() >= 2) sheet.insertRowsBefore(2, rows.length);
-  else sheet.insertRowsAfter(1, rows.length);
-  const range = sheet.getRange(2, 1, rows.length, HEADERS.length);
-  sheet.getRange(2, COL['Phone Number'], rows.length, 1).setNumberFormat('@');
+  if (sheet.getLastRow() >= FIRST_ROW) sheet.insertRowsBefore(FIRST_ROW, rows.length);
+  else if (sheet.getMaxRows() < FIRST_ROW - 1 + rows.length) {
+    sheet.insertRowsAfter(sheet.getMaxRows(), FIRST_ROW - 1 + rows.length - sheet.getMaxRows());
+  }
+  const range = sheet.getRange(FIRST_ROW, 1, rows.length, HEADERS.length);
+  sheet.getRange(FIRST_ROW, COL['Phone Number'], rows.length, 1).setNumberFormat('@');
   range.setValues(rows).setFontWeight('normal');
-  sheet.getRange(2, COL['Date / Time (ET)'], rows.length, 1).setNumberFormat('yyyy-mm-dd h:mm am/pm');
-  sheet.getRange(2, COL['Call Summary'], rows.length, 1).setWrap(true);
+  sheet.getRange(FIRST_ROW, COL['Date / Time (ET)'], rows.length, 1).setNumberFormat('yyyy-mm-dd h:mm am/pm');
+  sheet.getRange(FIRST_ROW, COL['Call Summary'], rows.length, 1).setWrap(true);
 }
 
-/** Sorts every call newest first. */
+/** Sorts every call newest first (row 3 down; row 2 stays empty). */
 function sortNewestFirst() {
   const sheet = getLogSheet_();
   const last = sheet.getLastRow();
-  if (last < 3) return;
-  sheet.getRange(2, 1, last - 1, HEADERS.length)
+  if (last < FIRST_ROW + 1) return;
+  sheet.getRange(FIRST_ROW, 1, last - FIRST_ROW + 1, HEADERS.length)
     .sort({ column: COL['Date / Time (ET)'], ascending: false });
 }
 
@@ -750,8 +757,8 @@ function loadCalls_(timeLeft) {
     lock.waitLock(30000);
     try {
       if (pending.length) {
-        sheet.getRange(sheet.getLastRow() + 1, COL['Phone Number'], pending.length, 1).setNumberFormat('@');
-        const start = sheet.getLastRow() + 1;
+        const start = Math.max(sheet.getLastRow() + 1, FIRST_ROW);
+        sheet.getRange(start, COL['Phone Number'], pending.length, 1).setNumberFormat('@');
         sheet.getRange(start, 1, pending.length, HEADERS.length).setValues(pending);
         sheet.getRange(start, COL['Date / Time (ET)'], pending.length, 1).setNumberFormat('yyyy-mm-dd h:mm am/pm');
         sortNewestFirst();
@@ -821,7 +828,7 @@ function loadCalls_(timeLeft) {
     if (pending.length + updates.length >= 200) flush();
   }
   flush();
-  progress_('Calls logged so far: ' + Math.max(0, sheet.getLastRow() - 1) +
+  progress_('Calls logged so far: ' + Math.max(0, sheet.getLastRow() - FIRST_ROW + 1) +
     (remaining ? ' (' + remaining + ' conversations left)' : ''));
   return remaining === 0;
 }
@@ -846,6 +853,107 @@ function stopBackfillTimer_() {
 function progress_(msg) {
   Logger.log(msg);
   logRaw_({ type: 'backfill', message: msg });
+}
+
+// ---------------------------------------------------------- auto sync -------
+
+/**
+ * Backup to the webhook: run startAutoSync() once (needs QUO_API_KEY) and,
+ * every 5 minutes, the script asks Quo for the line's calls from the last
+ * 3 hours and adds any that are missing. It also fills in summaries, Handled
+ * By and contact names that weren't ready the first time. Calls already in
+ * the tab are never added twice, so it is safe alongside the webhook.
+ * stopAutoSync() turns it off.
+ */
+function startAutoSync() {
+  apiKey_(); // fail early if the key is missing
+  stopAutoSync();
+  ScriptApp.newTrigger('syncRecentCalls').timeBased().everyMinutes(5).create();
+  syncRecentCalls();
+}
+
+function stopAutoSync() {
+  ScriptApp.getProjectTriggers()
+    .filter((t) => t.getHandlerFunction() === 'syncRecentCalls')
+    .forEach((t) => ScriptApp.deleteTrigger(t));
+}
+
+function syncRecentCalls() {
+  const lock = LockService.getScriptLock(); // don't collide with live webhooks
+  if (!lock.tryLock(20000)) return;
+  try {
+    const since = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
+    let convs;
+    try {
+      convs = quoGet_('/conversations', {
+        phoneNumbers: [CONFIG.INBOX_PHONE_NUMBER_ID], updatedAfter: since, maxResults: 100,
+      }).data || [];
+    } catch (err) {
+      if (!/ 400 /.test(err.message)) throw err;
+      // Date filter not accepted: the newest conversations come first anyway.
+      convs = quoGet_('/conversations', {
+        phoneNumbers: [CONFIG.INBOX_PHONE_NUMBER_ID], maxResults: 50,
+      }).data || [];
+    }
+
+    const sheet = getLogSheet_();
+    const fresh = [];
+    let filled = 0;
+    convs.forEach((c) => {
+      const participants = [].concat(c.participants || []);
+      if (!participants.length) return;
+      const calls = quoGet_('/calls', {
+        phoneNumberId: CONFIG.INBOX_PHONE_NUMBER_ID,
+        participants: participants,
+        createdAfter: since,
+        maxResults: 50,
+      }).data || [];
+      calls.forEach((call) => {
+        if (!call.id || call.status === 'ringing' || call.status === 'in-progress') return;
+        if (!call.participants) call.participants = participants;
+        const row = findRowByCallId_(sheet, call.id);
+        const talked = call.answeredAt || String(call.direction).toLowerCase() === 'outgoing';
+        if (!row) {
+          const r = buildRow_(call, call.answeredAt ? fetchSummary_(call.id) : '');
+          if (talked) {
+            const t = fetchTranscript_(call.id);
+            if (t.answerer) r[COL['Handled By'] - 1] = t.answerer;
+            if (t.contact && !r[COL['Contact Name'] - 1]) r[COL['Contact Name'] - 1] = t.contact;
+          }
+          fresh.push({ when: new Date(call.createdAt), row: r });
+          return;
+        }
+        // Already logged: fill what wasn't ready yet.
+        if (!talked) return;
+        const summaryCell = sheet.getRange(row, COL['Call Summary']);
+        const handledCell = sheet.getRange(row, COL['Handled By']);
+        const contactCell = sheet.getRange(row, COL['Contact Name']);
+        const needsSummary = call.answeredAt && !summaryCell.getValue();
+        const needsHandler = !handledCell.getValue() || handledCell.getValue() === CONFIG.UNKNOWN_HANDLER;
+        const needsContact = !contactCell.getValue();
+        if (needsSummary) {
+          const text = fetchSummary_(call.id);
+          if (text) { summaryCell.setValue(text); filled++; }
+        }
+        if (needsHandler || needsContact) {
+          const t = fetchTranscript_(call.id);
+          if (needsHandler && t.answerer) { handledCell.setValue(t.answerer); filled++; }
+          if (needsContact && t.contact) { contactCell.setValue(t.contact); filled++; }
+        }
+      });
+    });
+
+    if (fresh.length) {
+      fresh.sort((a, b) => b.when - a.when); // newest first
+      insertAtTop_(sheet, fresh.map((f) => f.row));
+      sortNewestFirst(); // in case an older call arrived after a newer one
+    }
+    if (fresh.length || filled) {
+      logRaw_({ type: 'auto-sync', message: 'Added ' + fresh.length + ' call(s), filled ' + filled + ' cell(s).' });
+    }
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // ---------------------------------------------------------------- Quo API ---
