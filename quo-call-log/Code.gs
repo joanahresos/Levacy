@@ -34,8 +34,8 @@ const CONFIG = {
   LOG_SHEET: 'Jo- ALL CALLS TRACKER',
   NEW_LOG_SHEET: 'Inbound/Outbound Call Tracker',
 
-  // Each new year's file is a copy of this file (found in the same folder as
-  // this one, or anywhere in Drive). Without it, a blank file is made.
+  // Each new year's file is a copy of this template file (found in the same
+  // folder as this one, or anywhere in Drive). Without it, a blank file is made.
   TEMPLATE_NAME: 'Levacy Legal Lead Tracker - template for next yrs',
   CONTACTS_SHEET: 'Quo Contacts',
   DEBUG_SHEET: 'Quo Webhook Log', // raw events, kept for troubleshooting
