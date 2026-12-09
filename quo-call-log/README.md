@@ -67,19 +67,22 @@ to keep on alongside the webhook. **stopAutoSync** turns it off.
 ## New year, new file (nothing to change)
 
 The script stays in the 2026 file ("Levacy Legal Lead Tracker 2026") and keeps
-running from there every year. Each call goes to the file whose name is the
-same with the call's year: 2027 calls into "Levacy Legal Lead Tracker 2027",
-2028 calls into "… 2028", and so on, each in its own "Jo- ALL CALLS TRACKER"
-tab, newest on row 3.
+running from there every year. Each call goes to the file with the same name
+but the call's year: 2027 calls into "Levacy Legal Lead Tracker 2027", 2028
+calls into "… 2028", and so on. In those files the calls tab is
+**"Inbound/Outbound Call Tracker"** (2026 keeps "Jo- ALL CALLS TRACKER"),
+newest on row 3.
 
-- Make next year's file any time before January 1 with **exactly** that name
-  (with a "Lead Tracker" tab, so names can be looked up there too).
-- If it doesn't exist yet when the year's first call comes in, the script
-  creates it in the same folder; add your other tabs to it later.
+- Keep a file named **"Levacy Legal Lead Tracker - template for next yrs"** in
+  the same folder. When a year's first call comes in and that year's file
+  doesn't exist, the script copies the template, names the copy for the year,
+  and empties its calls tab below the headers.
+- No template? It makes a blank file with just the calls tab.
+- You can also make next year's file yourself with exactly that name.
 - Late summaries for a December 31 call still land in the old year's file.
 - Keep the 2026 file and its auto-sync running: it is the engine for every
   year. Don't delete or rename it.
-- Run `checkYearFiles` to see which file each year's calls go to.
+- Run `checkYearFiles` to see the template and which file each year uses.
 
 ## Load past calls (since June 1, 2026)
 1. In Quo: **Settings → API** → **Generate API key**. Copy it.

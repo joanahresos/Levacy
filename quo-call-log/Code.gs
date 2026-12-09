@@ -14,7 +14,8 @@
  * file whose name has a year in it (e.g. "Levacy Legal Lead Tracker 2026"),
  * and each call goes to the file with the call's year in that same name
  * ("... 2027", "... 2028"). If that file doesn't exist yet when the year's
- * first call comes in, the script creates it next to this one.
+ * first call comes in, the script makes it next to this one as a copy of
+ * the template file (CONFIG.TEMPLATE_NAME), with an empty calls tab.
  *
  * Setup steps are in README.md next to this file.
  */
@@ -28,7 +29,14 @@ const CONFIG = {
 
   TIME_ZONE: 'America/New_York',
 
+  // The calls tab. A file uses whichever of these two it already has; a new
+  // year's file without either gets NEW_LOG_SHEET (this file gets LOG_SHEET).
   LOG_SHEET: 'Jo- ALL CALLS TRACKER',
+  NEW_LOG_SHEET: 'Inbound/Outbound Call Tracker',
+
+  // Each new year's file is a copy of this file (found in the same folder as
+  // this one, or anywhere in Drive). Without it, a blank file is made.
+  TEMPLATE_NAME: 'Levacy Legal Lead Tracker - template for next yrs',
   CONTACTS_SHEET: 'Quo Contacts',
   DEBUG_SHEET: 'Quo Webhook Log', // raw events, kept for troubleshooting
   DEBUG_MAX_ROWS: 500,
@@ -1153,16 +1161,49 @@ function openBook_(id) {
   }
 }
 
-/** A Google Sheet in Drive with exactly this name (one with a calls tab first). */
+/** The calls tab of a file, or null if it has none yet. */
+function findLogTab_(book) {
+  return book.getSheetByName(CONFIG.NEW_LOG_SHEET) || book.getSheetByName(CONFIG.LOG_SHEET);
+}
+
+/** This file's folder, or null. */
+function homeFolder_() {
+  try {
+    const parents = DriveApp.getFileById(homeBook_().getId()).getParents();
+    return parents.hasNext() ? parents.next() : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
+ * Google Sheets with exactly this name: first in this file's folder (shared
+ * drives included), then anywhere in Drive.
+ */
+function sheetFilesNamed_(name) {
+  const out = [];
+  const seen = {};
+  const add = (files) => {
+    while (files.hasNext()) {
+      const f = files.next();
+      if (seen[f.getId()] || f.isTrashed() || f.getMimeType() !== MimeType.GOOGLE_SHEETS) continue;
+      seen[f.getId()] = true;
+      out.push(f);
+    }
+  };
+  const folder = homeFolder_();
+  if (folder) add(folder.getFilesByName(name));
+  try { add(DriveApp.getFilesByName(name)); } catch (err) { /* folder search is enough */ }
+  return out;
+}
+
+/** A Google Sheet with exactly this name (one with a calls tab first). */
 function findBook_(name) {
-  const files = DriveApp.getFilesByName(name);
   let pick = null;
-  while (files.hasNext()) {
-    const f = files.next();
-    if (f.isTrashed() || f.getMimeType() !== MimeType.GOOGLE_SHEETS) continue;
+  for (const f of sheetFilesNamed_(name)) {
     let ss;
     try { ss = SpreadsheetApp.openById(f.getId()); } catch (err) { continue; }
-    if (ss.getSheetByName(CONFIG.LOG_SHEET)) return ss;
+    if (findLogTab_(ss)) return ss;
     if (!pick) pick = ss;
   }
   return pick;
@@ -1177,14 +1218,31 @@ function createBook_(year, key) {
     const already = openBook_(props.getProperty(key)) || findBook_(nameForYear_(year));
     if (already) return already;
     const name = nameForYear_(year);
-    const book = SpreadsheetApp.create(name);
-    book.getSheets()[0].setName(CONFIG.LOG_SHEET);
-    try {
-      const parents = DriveApp.getFileById(homeBook_().getId()).getParents();
-      if (parents.hasNext()) DriveApp.getFileById(book.getId()).moveTo(parents.next());
-    } catch (err) { /* stays in My Drive */ }
+    const folder = homeFolder_();
+    const template = sheetFilesNamed_(CONFIG.TEMPLATE_NAME)[0];
+    let book;
+    if (template) {
+      const copy = folder ? template.makeCopy(name, folder) : template.makeCopy(name);
+      book = SpreadsheetApp.openById(copy.getId());
+      // Start the year with an empty calls tab (headers only).
+      const tab = findLogTab_(book);
+      if (tab && tab.getLastRow() >= 2) {
+        tab.getRange(2, 1, tab.getLastRow() - 1, tab.getMaxColumns()).clearContent();
+      }
+    } else {
+      book = SpreadsheetApp.create(name);
+      book.getSheets()[0].setName(CONFIG.NEW_LOG_SHEET);
+      try {
+        if (folder) DriveApp.getFileById(book.getId()).moveTo(folder);
+      } catch (err) { /* stays in My Drive */ }
+    }
     props.setProperty(key, book.getId());
-    logRaw_({ type: 'new-year-file', message: 'Created "' + name + '" for ' + year + ' calls: ' + book.getUrl() });
+    logRaw_({
+      type: 'new-year-file',
+      message: 'Created "' + name + '" for ' + year + ' calls' +
+        (template ? ' from the template' : ' (blank: no template named "' + CONFIG.TEMPLATE_NAME + '" found)') +
+        ': ' + book.getUrl(),
+    });
     return book;
   } finally {
     lock.releaseLock();
@@ -1203,13 +1261,17 @@ function checkYearFiles() {
     return;
   }
   const now = yearOf_();
+  const template = sheetFilesNamed_(CONFIG.TEMPLATE_NAME)[0];
+  Logger.log(template
+    ? 'Template for new years: "' + CONFIG.TEMPLATE_NAME + '" ' + template.getUrl()
+    : 'No template named "' + CONFIG.TEMPLATE_NAME + '" found, so a new year would start as a blank file.');
   for (let y = homeYear; y <= Math.max(now, homeYear) + 1; y++) {
     const name = nameForYear_(y);
     if (y === homeYear) { Logger.log(y + ' calls -> this file ("' + name + '")'); continue; }
     const book = openBook_(PropertiesService.getScriptProperties().getProperty('book_' + y)) || findBook_(name);
     Logger.log(y + ' calls -> ' + (book
       ? '"' + book.getName() + '" ' + book.getUrl()
-      : '"' + name + '" (not made yet: create it with exactly this name, or the script makes it on the first ' + y + ' call)'));
+      : '"' + name + '" (not made yet: the script makes it on the first ' + y + ' call)'));
   }
 }
 
@@ -1217,7 +1279,10 @@ function checkYearFiles() {
 
 /** The calls tab for a year (default: this year), in that year's file. */
 function getLogSheet_(year) {
-  const sheet = getOrCreate_(CONFIG.LOG_SHEET, bookForYear_(year || yearOf_()));
+  const book = bookForYear_(year || yearOf_());
+  const name = findLogTab_(book) ? findLogTab_(book).getName()
+    : book.getId() === homeBook_().getId() ? CONFIG.LOG_SHEET : CONFIG.NEW_LOG_SHEET;
+  const sheet = getOrCreate_(name, book);
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
     sheet.setFrozenRows(1);
@@ -1248,7 +1313,7 @@ function getOrCreate_(name, book) {
   if (!sheet) {
     sheet = ss.insertSheet(name);
     // Calls only ever go into the log tab; the helper tabs are kept hidden.
-    if (name !== CONFIG.LOG_SHEET) sheet.hideSheet();
+    if (name !== CONFIG.LOG_SHEET && name !== CONFIG.NEW_LOG_SHEET) sheet.hideSheet();
   }
   return sheet;
 }
