@@ -67,6 +67,7 @@ const CONFIG = {
   ANSWERER_NAMES: {
     bishoy: 'Bishoy Habib',
     pishoy: 'Bishoy Habib', // mis-transcriptions
+    pashoa: 'Bishoy Habib',
     bishoa: 'Bishoy Habib',
     bishop: 'Bishoy Habib',
     shoaibb: 'Bishoy Habib',
@@ -103,17 +104,20 @@ HEADERS.forEach((h, i) => (COL[h] = i + 1));
 /** Quo POSTs every event here. */
 function doPost(e) {
   // Apps Script cannot read request headers, so the webhook URL carries a
-  // secret token instead (?token=...). Requests without it are ignored.
+  // secret token instead, either as .../exec?token=TOKEN or .../exec/TOKEN
+  // (some senders drop the ?... part). Requests without it are ignored.
   const expected = PropertiesService.getScriptProperties().getProperty('WEBHOOK_TOKEN');
-  if (!expected || !e || !e.parameter || e.parameter.token !== expected) {
+  const given = (e && e.parameter && e.parameter.token) ||
+    (e && e.pathInfo ? String(e.pathInfo).replace(/^\/+|\/+$/g, '') : '');
+  if (!expected || given !== expected) {
     // Note the rejected request (never the token itself), so a wrong or
     // missing ?token= in Quo's webhook URL shows up in the log tab.
     try {
       logRaw_({
         type: 'rejected',
         reason: !expected ? 'setup not run (no WEBHOOK_TOKEN)'
-          : !(e && e.parameter && e.parameter.token) ? 'URL has no ?token='
-          : 'wrong ?token= in URL',
+          : !given ? 'URL has no token (end it with /exec/TOKEN or ?token=TOKEN)'
+          : 'wrong token in URL',
       });
     } catch (err) { /* logging must never break the reply */ }
     return reply_('ignored');
@@ -923,8 +927,8 @@ function setup() {
     token = Utilities.getUuid().replace(/-/g, '');
     props.setProperty('WEBHOOK_TOKEN', token);
   }
-  Logger.log('Setup done. After deploying as a web app, your Quo webhook URL is:\n' +
-    '<WEB APP URL>?token=' + token);
+  Logger.log('Setup done. After deploying as a web app, your Quo webhook URL is ' +
+    'the web app URL (ending in /exec) followed by /' + token);
 }
 
 // ---------------------------------------------------------------- helpers ---

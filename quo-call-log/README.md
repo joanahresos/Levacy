@@ -40,8 +40,10 @@ the sheet (`Code.gs`). Nothing else needs to run.
    (Quo has no Google login, so this is required. The secret token in the URL
    is what keeps other people out.)
 3. Click **Deploy** and copy the **Web app URL** (ends in `/exec`).
-4. Your webhook URL is that URL plus the token:
-   `https://script.google.com/macros/s/XXXX/exec?token=YOUR_TOKEN`
+4. Your webhook URL is that URL plus `/` and the token:
+   `https://script.google.com/macros/s/XXXX/exec/YOUR_TOKEN`
+   (`.../exec?token=YOUR_TOKEN` also works, but some senders drop the `?...`
+   part, so the `/TOKEN` form is safer.)
 
 ### 3. Point Quo at it
 1. In Quo: **Settings → Integrations → Webhooks → Create webhook**.
@@ -112,7 +114,7 @@ then run **fillMissingContactNames**.
   isn't reaching the script: use the `https://script.google.com/macros/s/…/exec`
   URL (not the `/a/macros/<domain>/…` one), and check the deployment has access
   set to *Anyone* (not *Anyone within your domain*): Quo can't sign in to Google.
-  A `rejected` entry means the `?token=` on the URL is missing or wrong.
+  A `rejected` entry means the token on the end of the URL is missing or wrong.
   If it has entries but no rows, the event came
   from a different line or in a format the script didn't expect. The raw event
   is saved there for checking.
