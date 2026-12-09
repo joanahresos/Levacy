@@ -45,18 +45,40 @@ const CONFIG = {
     US0KQTDeFX: 'Jessica Moses',
   },
 
-  // "Handled By" is the person who actually picked up, taken from how they
-  // introduce themselves at the start of the call transcript ("This is Taylor
-  // speaking", "my name is ..."). Quo's own user is used only when no name is
-  // heard. Map a spoken first name (lowercase) to the name to show; names not
-  // listed here are shown as heard. Add misheard versions here too.
+  // Quo users whose login several people share. Quo puts nearly every call
+  // under Bishoy, whoever was really on the phone, so for these users
+  // "Handled By" comes only from the call transcript, never from Quo.
+  SHARED_USERS: ['USOah7GscY'],
+
+  // The firm's attorney: shown when our side says "I'm an attorney" or
+  // "as their attorney" without saying a name.
+  ATTORNEY_NAME: 'Bishoy Habib',
+
+  // Shown in "Handled By" when the transcript never says who was on our side.
+  UNKNOWN_HANDLER: 'Unknown',
+
+  // Our team, for "Handled By": a name as it is spoken or mis-transcribed
+  // (lowercase, one word) -> the name to show. The transcript is searched for
+  // our side introducing themselves ("This is Taylor speaking", "It's Carrie
+  // from Levacy Legal", "This is attorney Bishoy Habib") or the caller
+  // greeting them by name ("Thanks, Taylor"). Only names listed here count,
+  // so a client's or another firm's name is never taken for ours. Someone not
+  // listed is still picked up if they say "<name> from Levacy Legal".
   ANSWERER_NAMES: {
     bishoy: 'Bishoy Habib',
-    pishoy: 'Bishoy Habib', // common mis-transcriptions
+    pishoy: 'Bishoy Habib', // mis-transcriptions
     bishoa: 'Bishoy Habib',
+    bishop: 'Bishoy Habib',
     shoaibb: 'Bishoy Habib',
     deshoy: 'Bishoy Habib',
     deshore: 'Bishoy Habib',
+    habib: 'Bishoy Habib',
+    taylor: 'Taylor',
+    carrie: 'Carrie',
+    kerry: 'Carrie',
+    montana: 'Montana',
+    jordan: 'Jordan',
+    melanie: 'Melanie',
     tyra: 'Tyra Read',
     jessica: 'Jessica Moses',
   },
@@ -175,9 +197,14 @@ function buildRow_(call, summaryText) {
   const userId = direction === 'outgoing'
     ? call.initiatedBy || call.userId
     : call.answeredBy || call.userId;
-  const handledBy = answered || direction === 'outgoing'
-    ? CONFIG.USERS[userId] || userId || ''
-    : '';
+  // A shared login says nothing about who was on the phone: show Unknown
+  // until the transcript names them (it arrives a minute or so later).
+  let handledBy = '';
+  if (answered || direction === 'outgoing') {
+    handledBy = !userId || CONFIG.SHARED_USERS.indexOf(userId) !== -1
+      ? CONFIG.UNKNOWN_HANDLER
+      : CONFIG.USERS[userId] || userId;
+  }
 
   const when = new Date(call.createdAt || Date.now());
 
@@ -308,33 +335,83 @@ const NOT_NAMES_ = ('levacy legal law odyssey legacy the a an attorney attorneys
   'florida tampa monday tuesday wednesday thursday friday saturday sunday').split(' ');
 
 /**
- * Finds who answered from the first things said on our side of the call:
- * "This is Taylor speaking", "Taylor speaking", "my name is Taylor",
- * "you're speaking with Taylor". Returns '' when no name is said.
+ * Finds who was on our side of the call from its transcript. Earliest
+ * evidence wins:
+ *  1. our side introducing themselves anywhere in the call: "This is Taylor
+ *     speaking", "It's Carrie from Levacy Legal", "My name is attorney Bishoy
+ *     Habib", "Taylor speaking", "Taylor calling from Levacy Legal";
+ *  2. the other side greeting one of our team by name: "Thank you, Taylor",
+ *     "Hi Carrie".
+ * Only team names (CONFIG.ANSWERER_NAMES) count, plus anyone who says
+ * "<name> from/with Levacy Legal". Returns '' when no one is named.
  */
 function answererFromDialogue_(dialogue) {
   if (!dialogue || !dialogue.length) return '';
   const ours = normalize_(CONFIG.INBOX_PHONE_NUMBER);
-  let lines = dialogue.filter((d) => d && (d.userId || normalize_(d.identifier) === ours));
-  if (!lines.length) lines = dialogue; // sides unknown: use everything said first
-  const text = lines.slice(0, 8).map((d) => d.content || '').join(' ');
+  const all = dialogue.filter((d) => d && d.content);
+  const isOurs = (d) => !!(d.userId || normalize_(d.identifier) === ours);
+  const sidesKnown = all.some((d) => d.userId || d.identifier);
+  const mine = sidesKnown ? all.filter(isOurs) : all;
+  const theirs = sidesKnown ? all.filter((d) => !isOurs(d)) : [];
 
-  const patterns = [
-    /\b(?:this is|my name is|you(?:'re| are) speaking (?:with|to))\s+([A-Z][a-zA-Z'-]+)/g,
-    /\b([A-Z][a-zA-Z'-]+)\s+speaking\b/g,
-  ];
-  const found = [];
-  patterns.forEach((re) => {
+  const team = (w) => CONFIG.ANSWERER_NAMES[String(w || '').toLowerCase()] || '';
+  const FIRM = "(?:calling\\s+)?(?:from|with)\\s+(?:the\\s+)?(?:le\\w*|odyssey)\\b";
+  const W = "([A-Za-z][a-z'-]+)";
+  const INTRO = new RegExp("\\b(?:this is|it's|it is|my name is|i'm|i am|you(?:'re| are) speaking (?:with|to))\\s+" +
+    "(?:attorney\\s+)?" + W + "(?:\\s+" + W + ")?(\\s+" + FIRM + ")?", 'gi');
+  const SPEAKING = new RegExp(W + "\\s+speaking\\b", 'gi');
+  const NAME_FROM_FIRM = new RegExp("\\b" + W + "\\s+" + FIRM, 'gi');
+  const TITLE = "(?:(?:miss|ms|mrs|mr|attorney)\\.?\\s+)?";
+  const GREETING = new RegExp("\\b(?:hi|hey|hello|thanks|thank you|good (?:morning|afternoon)|bye|okay)\\s*,?\\s+" +
+    TITLE + W + "\\b", 'gi');
+  const ADDRESSED = new RegExp("^\\s*" + TITLE + W + "\\s*,", 'i');     // "Melanie, I'm pretty sure ..."
+  const JUST_NAME = new RegExp("^\\s*" + TITLE + W + "(?:\\s+" + W + ")?\\s*[.!]?\\s*$", 'i'); // "Jordan." / "Attorney Bishoy Habib."
+  const ATTORNEY = new RegExp("\\battorney\\s+" + W, 'gi');
+  const HERE = new RegExp(W + "(?:\\s+" + W + ")?\\s+here\\b", 'gi');               // "Bishoy Habib here."
+  // Our side calling themselves the attorney: the firm's attorney is on.
+  const I_AM_ATTORNEY = /\b(?:i'm|i am)\s+(?:an?|the|your|their)\s+attorney\b|\bas (?:their|your|his|her|the) attorney\b/i;
+
+  for (const d of mine) {
+    const text = d.content;
     let m;
-    while ((m = re.exec(text))) found.push({ at: m.index, name: m[1] });
-  });
-  found.sort((a, b) => a.at - b.at);
-  for (const f of found) {
-    const key = f.name.toLowerCase();
-    if (NOT_NAMES_.indexOf(key) !== -1) continue;
-    return CONFIG.ANSWERER_NAMES[key] || f.name.charAt(0).toUpperCase() + f.name.slice(1);
+    const hits = [];
+    INTRO.lastIndex = 0;
+    while ((m = INTRO.exec(text))) {
+      const name = team(m[1]) || team(m[2]) ||
+        (m[3] && NOT_NAMES_.indexOf(m[1].toLowerCase()) === -1 ? capitalize_(m[1]) : '');
+      if (name) hits.push({ at: m.index, name: name });
+    }
+    SPEAKING.lastIndex = 0;
+    while ((m = SPEAKING.exec(text))) if (team(m[1])) hits.push({ at: m.index, name: team(m[1]) });
+    NAME_FROM_FIRM.lastIndex = 0;
+    while ((m = NAME_FROM_FIRM.exec(text))) if (team(m[1])) hits.push({ at: m.index, name: team(m[1]) });
+    ATTORNEY.lastIndex = 0;
+    while ((m = ATTORNEY.exec(text))) if (team(m[1])) hits.push({ at: m.index, name: team(m[1]) });
+    HERE.lastIndex = 0;
+    while ((m = HERE.exec(text))) {
+      if (team(m[1]) || team(m[2])) hits.push({ at: m.index, name: team(m[1]) || team(m[2]) });
+    }
+    if (CONFIG.ATTORNEY_NAME && I_AM_ATTORNEY.test(text)) {
+      hits.push({ at: text.search(I_AM_ATTORNEY), name: CONFIG.ATTORNEY_NAME });
+    }
+    m = JUST_NAME.exec(text);
+    if (m && (team(m[1]) || team(m[2]))) hits.push({ at: 0, name: team(m[1]) || team(m[2]) });
+    if (hits.length) return hits.sort((a, b) => a.at - b.at)[0].name;
+  }
+  // The other side using one of our names. Asking for someone ("May I speak
+  // to Carrie?", "Is Taylor there?") doesn't count: they may not be on.
+  for (const d of theirs) {
+    let m;
+    GREETING.lastIndex = 0;
+    while ((m = GREETING.exec(d.content))) if (team(m[1])) return team(m[1]);
+    m = ADDRESSED.exec(d.content);
+    if (m && team(m[1])) return team(m[1]);
   }
   return '';
+}
+
+function capitalize_(w) {
+  return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
 }
 
 /**

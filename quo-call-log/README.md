@@ -15,7 +15,7 @@ Past calls since **June 1, 2026** can be loaded once with the backfill below.
 | Direction | Inbound / Outbound |
 | Answered / Missed | Answered, Missed, Missed (voicemail), or No answer for outbound calls |
 | Duration | Talk time, e.g. 2m 10s |
-| Handled By | Who actually answered, from how they introduce themselves in the transcript ("This is Taylor speaking"). Falls back to Quo's user when no name is said. |
+| Handled By | Who was really on our side, from the call transcript ("This is Taylor speaking"). Never taken from Bishoy's shared Quo login; **Unknown** when no one is named. |
 | Call Summary | Quo's AI summary and next steps |
 | Call ID | Quo's call ID, used to avoid duplicate rows |
 
@@ -75,10 +75,22 @@ where it stopped. Running **startBackfill** again is also safe: calls already
 in the tab are never added twice.
 
 ## Handled By names
-The script takes the first name the answering person says ("This is ___
-speaking", "___ speaking", "my name is ___", "you're speaking with ___").
-To show a full name, or to fix a name the transcript keeps mishearing, add it
-to `ANSWERER_NAMES` near the top of `Code.gs`, e.g. `taylor: 'Tyra Read',`.
+Everyone uses Bishoy's Quo login, so Quo's own "handled by" is ignored for
+his user (`SHARED_USERS`). Instead the transcript is searched, and the first
+of these wins:
+- our side naming themselves anywhere in the call: "This is Taylor speaking",
+  "It's Carrie from Levacy Legal", "Attorney Bishoy Habib", "Bishoy Habib
+  here", or just "Jordan." when asked for a name;
+- our side calling themselves the attorney ("as their attorney") →
+  `ATTORNEY_NAME`;
+- the other side greeting us by name: "Thanks, miss Jordan", "Melanie, I'm
+  pretty sure…". Asking for someone ("Is Taylor there?") does not count.
+
+Only names in `ANSWERER_NAMES` count, so a client's name is never taken for
+ours (anyone saying "<name> from Levacy Legal" is also accepted). If nobody is
+named the cell says **Unknown**. Until the transcript arrives (about a minute
+after the call) new rows show Unknown too. Add new staff, full names or
+mis-transcriptions to `ANSWERER_NAMES`, e.g. `taylor: 'Taylor Smith',`.
 
 ## Contact names
 The script looks up each number in the **Quo Contacts** tab (column A phone,
